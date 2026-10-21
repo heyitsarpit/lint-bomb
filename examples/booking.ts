@@ -1,4 +1,5 @@
 // Run: nub run demo. Verify: nub run check:demo.
+// Requirements, boundary invariants, executed checks, and open obligations: ./README.md.
 //
 // COMPOSITION: name concerns, then connect them through values with established meaning.
 // JSON -> BookingRequest (valid fields) -> BookingQuote (affordable) -> BookingReceipt (committed).
@@ -25,7 +26,19 @@
 // This is an in-memory owner for one fixed-price workshop; its retry guarantee lasts one Layer build.
 // Trusted internal protocols are not security capabilities; Data constructors do not validate them.
 import { NodeRuntime } from "@effect/platform-node";
-import { Context, Data, Effect, HashMap, Layer, Option, Ref, Result, Schema, Tuple } from "effect";
+import {
+  Context,
+  Data,
+  Effect,
+  HashMap,
+  Layer,
+  Match,
+  Option,
+  Ref,
+  Result,
+  Schema,
+  Tuple,
+} from "effect";
 
 // CONCERN: admission. Schema validates the earliest facts the boundary can establish.
 // Struct/check carry field and numeric bounds inward, so pricing does not repeat those checks.
@@ -179,26 +192,28 @@ export class BookingLedger extends Context.Service<
     reserve: (quote: BookingQuote) => Effect.Effect<BookingReceipt, ReservationFailure>;
     availability: Effect.Effect<{ remaining: number; bookings: number }>;
   }
->()("demo/BookingLedger") {
+>()("lint-bomb/examples/booking/BookingLedger") {
   static layer = Layer.effect(
-    this,
+    BookingLedger,
     Effect.gen(function* () {
       const state = yield* Ref.make<LedgerState>({ remaining: 5, bookings: HashMap.empty() });
 
-      return BookingLedger.of({
-        reserve: (quote) =>
-          Ref.modify<LedgerState, Result.Result<BookingReceipt, ReservationFailure>>(
-            state,
-            (current) => decideReservation(current, quote),
-          ).pipe(Effect.flatMap(Effect.fromResult)),
-        // Publish derived observations, not the Ref or registry; callers cannot perform half-updates.
-        availability: Ref.get(state).pipe(
-          Effect.map(({ remaining, bookings }) => ({
-            remaining,
-            bookings: HashMap.size(bookings),
-          })),
-        ),
+      const reserve = Effect.fnUntraced(function* (quote: BookingQuote) {
+        return yield* Ref.modify<LedgerState, Result.Result<BookingReceipt, ReservationFailure>>(
+          state,
+          (current) => decideReservation(current, quote),
+        ).pipe(Effect.flatMap(Effect.fromResult));
       });
+
+      // Publish derived observations, not the Ref or registry; callers cannot perform half-updates.
+      const availability = Ref.get(state).pipe(
+        Effect.map(({ remaining, bookings }) => ({
+          remaining,
+          bookings: HashMap.size(bookings),
+        })),
+      );
+
+      return BookingLedger.of({ reserve, availability });
     }),
   );
 }
@@ -230,34 +245,22 @@ type BookingOutcome = Data.TaggedEnum<{
 
 const BookingOutcome = Data.taggedEnum<BookingOutcome>();
 
-// At the host boundary, turn understood business failures into displayable outcomes.
-// catchTags handles only named expected errors; defects and interruption retain their meaning.
+// Error formatting is pure and exhaustive; it needs no Effect wrappers or recovery machinery.
+const rejectionMessage = Match.typeTags<InvalidBooking | BudgetExceeded | ReservationFailure>()({
+  InvalidBooking: ({ cause }) => cause.message,
+  BudgetExceeded: ({ requiredCents }) => `Budget must cover ${requiredCents} cents`,
+  SoldOut: ({ remaining }) => `Only ${remaining} seats remain`,
+  RequestConflict: ({ requestId }) =>
+    `Request ${requestId} was already used for different booking details`,
+  LedgerFull: () => "Booking ledger is full",
+});
+
+// At the host boundary, match converts expected failures to values; defects/interruption propagate.
 const submitBooking = (json: string) =>
   bookWorkshop(json).pipe(
-    Effect.map((receipt) => BookingOutcome.Confirmed({ receipt })),
-    Effect.catchTags({
-      InvalidBooking: ({ cause }) =>
-        Effect.succeed(BookingOutcome.Rejected({ message: cause.message })),
-      BudgetExceeded: ({ requiredCents }) =>
-        Effect.succeed(
-          BookingOutcome.Rejected({
-            message: `Budget must cover ${requiredCents} cents`,
-          }),
-        ),
-      SoldOut: ({ remaining }) =>
-        Effect.succeed(
-          BookingOutcome.Rejected({
-            message: `Only ${remaining} seats remain`,
-          }),
-        ),
-      RequestConflict: ({ requestId }) =>
-        Effect.succeed(
-          BookingOutcome.Rejected({
-            message: `Request ${requestId} was already used for different booking details`,
-          }),
-        ),
-      LedgerFull: () =>
-        Effect.succeed(BookingOutcome.Rejected({ message: "Booking ledger is full" })),
+    Effect.match({
+      onSuccess: (receipt) => BookingOutcome.Confirmed({ receipt }),
+      onFailure: (error) => BookingOutcome.Rejected({ message: rejectionMessage(error) }),
     }),
   );
 

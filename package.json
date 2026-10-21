@@ -22,20 +22,31 @@
     }
   },
   "scripts": {
+    "demo": "node --experimental-strip-types examples/booking.ts",
+    "fmt:demo": "vp fmt examples",
+    "lint:demo": "vp lint examples --deny-warnings",
+    "demo:policy": "node --experimental-strip-types examples/routing.ts",
+    "check:demo": "vp check examples && vp test run",
     "build": "esbuild src/index.ts --bundle --platform=node --format=esm --target=node22 --packages=external --outfile=dist/index.js --legal-comments=inline",
     "prepack": "nub run build",
-    "typecheck": "tsc --noEmit --allowImportingTsExtensions --module NodeNext --moduleResolution NodeNext --target ES2022 --strict --skipLibCheck src/index.ts",
+    "typecheck": "tsc --project tsconfig.json",
     "test": "node --experimental-strip-types test/rules.test.ts",
     "test:source-cli": "node --experimental-strip-types src/rules/typescript/require-readable-spacing-cli.test.ts",
     "test:consumer": "nub run build && node test/consumer.test.mjs",
     "check": "nub run typecheck && nub run test && nub run test:source-cli && nub run test:consumer"
   },
   "dependencies": {
-    "@oxlint/plugins": "1.79.0"
+    "@oxlint/plugins": "1.81.0"
   },
   "devDependencies": {
+    "@effect/platform-node": "4.0.5",
+    "@effect/vitest": "4.0.5",
+    "@types/node": "22.18.0",
+    "effect": "4.0.5",
     "esbuild": "0.28.1",
     "oxlint": "1.81.0",
-    "typescript": "7.0.2"
+    "typescript": "7.0.2",
+    "vite-plus": "1.3.0",
+    "vitest": "5.0.5"
   }
 }

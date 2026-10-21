@@ -320,11 +320,14 @@ export const followedBy = <A, E, R>(read: Effect.Effect<A, E, R>) =>
 // 5. Services and Layers: one private state owner --------------------------------
 
 // Application configuration supplied through Context; each operation still takes its own inputs.
-export class Settings extends Context.Service<Settings, { name: string }>()("style/Settings") {
+export class Settings extends Context.Service<Settings, { name: string }>()(
+  "lint-bomb/examples/style/Settings",
+) {
   static layer = Layer.effect(
-    this,
+    Settings,
     Effect.gen(function* () {
-      const name = yield* Config.String("NAME");
+      // Config.schema applies the same Schema vocabulary to provider-supplied values.
+      const name = yield* Config.schema(Schema.String, "NAME");
 
       return Settings.of({ name });
     }),
@@ -338,17 +341,22 @@ export class Counter extends Context.Service<
     read: Effect.Effect<{ name: string; total: number }>;
     add: (amount: number) => Effect.Effect<number>;
   }
->()("style/Counter") {
+>()("lint-bomb/examples/style/Counter") {
   static layer = Layer.effect(
-    this,
+    Counter,
     Effect.gen(function* () {
       const settings = yield* Settings;
       const total = yield* Ref.make(0);
 
-      return Counter.of({
-        read: Ref.get(total).pipe(Effect.map((value) => ({ name: settings.name, total: value }))),
-        add: (amount) => Ref.modify(total, (value) => [value + amount, value + amount]),
+      const add = Effect.fnUntraced(function* (amount: number) {
+        return yield* Ref.modify(total, (value) => [value + amount, value + amount]);
       });
+
+      const read = Ref.get(total).pipe(
+        Effect.map((value) => ({ name: settings.name, total: value })),
+      );
+
+      return Counter.of({ read, add });
     }),
   );
 }
@@ -362,11 +370,6 @@ export const CounterLive = Counter.layer.pipe(Layer.provide(SettingsLive));
 
 // Retain dependencies only when consumers intentionally need both outputs.
 export const CounterAndSettings = Counter.layer.pipe(Layer.provideMerge(SettingsLive));
-
-export const independentServices = Layer.mergeAll(
-  Layer.succeed(Settings, Settings.of({ name: "stateless configuration" })),
-  CounterLive,
-);
 
 // fresh changes sharing; its scope still owns lifetime.
 export const FreshCounter = Layer.fresh(CounterLive);
@@ -388,6 +391,13 @@ export const makeHost = () => ManagedRuntime.make(CounterLive);
 export const secret = (raw: string) => Redacted.make(raw);
 
 export const revealAtForeignAdapter = (token: Redacted.Redacted) => Redacted.value(token);
+
+// Group tests with describe from @effect/vitest; use plain it for pure boundaries and it.effect for workflows.
+// The test runner supplies Scope and TestClock; no runPromise wrapper is needed inside a test.
+// See *.test.ts and README.md for requirements, invariants, integration checks, and open obligations.
+
+// Calendar time: reporting.ts uses DateTime.now, named zones, and calendar-day arithmetic.
+// Use Schema DateTime codecs at ingress; use Duration for elapsed time and Schedule for recurrence.
 
 // 6. Scoped lifetime, time, and work coordination --------------------------------
 
@@ -414,6 +424,8 @@ export const elapsed = Effect.gen(function* () {
 });
 
 // Use only for repeat-safe work. A stopping policy does not make remote mutations idempotent.
+// See tracking.ts for composed backoff, delay caps, error classification, and an overall deadline.
+// tracking.test.ts drives the real workflow with TestClock instead of waiting for wall-clock timers.
 export const retryRead = <A, E, R>(read: Effect.Effect<A, E, R>) =>
   Effect.retry(read, Schedule.recurs(2));
 

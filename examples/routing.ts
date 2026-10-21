@@ -1,4 +1,5 @@
 // Run: nub run demo:policy. Verify both examples: nub run check:demo.
+// Requirements, boundary invariants, executed checks, and open obligations: ./README.md.
 //
 // COMPOSITION: JSON -> validated RoutingPolicy -> trusted Incident -> shared delivery capability.
 // Schema owns admission and wire representations. The class owns pure policy queries.
@@ -197,21 +198,23 @@ export class DeliveryGateway extends Context.Service<
     record: (channelId: ChannelId, message: string) => Effect.Effect<DeliveryOutcome>;
     usage: Effect.Effect<{ accepted: number; remaining: number }>;
   }
->()("policy-demo/DeliveryGateway") {
-  static sandbox = Layer.effect(
-    this,
+>()("lint-bomb/examples/routing/DeliveryGateway") {
+  static layer = Layer.effect(
+    DeliveryGateway,
     Effect.gen(function* () {
       const accepted = yield* Ref.make(0);
 
-      return DeliveryGateway.of({
-        record: (channelId, message) =>
-          Ref.modify<number, DeliveryOutcome>(accepted, (count) =>
-            simulateAttempt(count, channelId, message),
-          ),
-        usage: Ref.get(accepted).pipe(
-          Effect.map((count) => ({ accepted: count, remaining: 4 - count })),
-        ),
+      const record = Effect.fnUntraced(function* (channelId: ChannelId, message: string) {
+        return yield* Ref.modify<number, DeliveryOutcome>(accepted, (count) =>
+          simulateAttempt(count, channelId, message),
+        );
       });
+
+      const usage = Ref.get(accepted).pipe(
+        Effect.map((count) => ({ accepted: count, remaining: 4 - count })),
+      );
+
+      return DeliveryGateway.of({ record, usage });
     }),
   );
 }
@@ -223,21 +226,22 @@ export class IncidentNotifier extends Context.Service<
   {
     notify: (incident: Incident) => Effect.Effect<DeliveryOutcome[]>;
   }
->()("policy-demo/IncidentNotifier") {
+>()("lint-bomb/examples/routing/IncidentNotifier") {
   static layer = (policy: RoutingPolicy) =>
     Layer.effect(
-      this,
+      IncidentNotifier,
       Effect.gen(function* () {
         const gateway = yield* DeliveryGateway;
 
-        return IncidentNotifier.of({
-          notify: (incident) =>
-            Effect.forEach(
-              policy.preview(incident.severity).channels,
-              (channel) => gateway.record(channel.id, incident.summary),
-              { concurrency: 2 },
-            ),
+        const notify = Effect.fn("IncidentNotifier.notify")(function* (incident: Incident) {
+          return yield* Effect.forEach(
+            policy.preview(incident.severity).channels,
+            (channel) => gateway.record(channel.id, incident.summary),
+            { concurrency: 2 },
+          );
         });
+
+        return IncidentNotifier.of({ notify });
       }),
     );
 }
@@ -251,21 +255,21 @@ export class PolicyDiagnostics extends Context.Service<
     check: (policy: RoutingPolicy) => Effect.Effect<DeliveryOutcome[]>;
     usage: Effect.Effect<{ accepted: number; remaining: number }>;
   }
->()("policy-demo/PolicyDiagnostics") {
+>()("lint-bomb/examples/routing/PolicyDiagnostics") {
   static layer = Layer.effect(
-    this,
+    PolicyDiagnostics,
     Effect.gen(function* () {
       const gateway = yield* DeliveryGateway;
 
-      return PolicyDiagnostics.of({
-        check: (policy) =>
-          Effect.forEach(
-            policy.channels,
-            (channel) => gateway.record(channel.id, "Operator channel check"),
-            { concurrency: 2 },
-          ),
-        usage: gateway.usage,
+      const check = Effect.fn("PolicyDiagnostics.check")(function* (policy: RoutingPolicy) {
+        return yield* Effect.forEach(
+          policy.channels,
+          (channel) => gateway.record(channel.id, "Operator channel check"),
+          { concurrency: 2 },
+        );
       });
+
+      return PolicyDiagnostics.of({ check, usage: gateway.usage });
     }),
   );
 }
@@ -347,7 +351,7 @@ export const runPolicyDemo = Effect.gen(function* () {
     }
 
     yield* Effect.logInfo(yield* diagnostics.usage);
-  }).pipe(Effect.provide(makeNotificationApp(policy, DeliveryGateway.sandbox)));
+  }).pipe(Effect.provide(makeNotificationApp(policy, DeliveryGateway.layer)));
 });
 
 // The host runs one graph. Services never create their own runtime or rebuild dependencies per call.

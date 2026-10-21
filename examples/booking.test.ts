@@ -1,6 +1,6 @@
 // Behavior checks drive the same JSON workflow and real in-memory owner as the executable demo.
 import assert from "node:assert/strict";
-import { test } from "vite-plus/test";
+import { describe, it } from "@effect/vitest";
 import { Cause, Deferred, Effect, Exit, Fiber, Result, Schema } from "effect";
 import { BookingLedger, bookWorkshop, encodeReceipt } from "./booking.ts";
 
@@ -8,8 +8,8 @@ import { BookingLedger, bookWorkshop, encodeReceipt } from "./booking.ts";
 const request = (requestId: string, seats: number, budgetCents: number) =>
   `{"requestId":"${requestId}","customerId":"alice","seats":${seats},"budgetCents":${budgetCents}}`;
 
-test("invalid input and an unaffordable quote leave the owner unchanged", async () => {
-  await Effect.runPromise(
+describe("Workshop booking", () => {
+  it.effect("B01 invalid input and an unaffordable quote leave the owner unchanged", () =>
     Effect.gen(function* () {
       const ledger = yield* BookingLedger;
 
@@ -34,10 +34,8 @@ test("invalid input and an unaffordable quote leave the owner unchanged", async 
       assert.deepEqual(yield* ledger.availability, { remaining: 5, bookings: 0 });
     }).pipe(Effect.provide(BookingLedger.layer)),
   );
-});
 
-test("cancellation before admission cannot reserve seats", async () => {
-  await Effect.runPromise(
+  it.effect("B02 cancellation before admission cannot reserve seats", () =>
     Effect.gen(function* () {
       const ledger = yield* BookingLedger;
 
@@ -50,33 +48,31 @@ test("cancellation before admission cannot reserve seats", async () => {
       assert.deepEqual(yield* ledger.availability, { remaining: 5, bookings: 0 });
     }).pipe(Effect.provide(BookingLedger.layer)),
   );
-});
 
-test("a receipt round-trips; an identical normalized request replays without consuming seats", async () => {
-  await Effect.runPromise(
-    Effect.gen(function* () {
-      const ledger = yield* BookingLedger;
-      const input = request("repeat", 2, 100_000);
-      const first = yield* bookWorkshop(input);
-      const replay = yield* bookWorkshop(input.replace('"seats"', '"note":null,"seats"'));
-      const wire = yield* encodeReceipt(first);
-      const parsed = yield* Schema.decodeEffect(Schema.fromJsonString(Schema.Unknown))(wire);
+  it.effect(
+    "B03 a receipt round-trips; an identical normalized request replays without consuming seats",
+    () =>
+      Effect.gen(function* () {
+        const ledger = yield* BookingLedger;
+        const input = request("repeat", 2, 100_000);
+        const first = yield* bookWorkshop(input);
+        const replay = yield* bookWorkshop(input.replace('"seats"', '"note":null,"seats"'));
+        const wire = yield* encodeReceipt(first);
+        const parsed = yield* Schema.decodeEffect(Schema.fromJsonString(Schema.Unknown))(wire);
 
-      assert.deepEqual(first, {
-        requestId: "repeat",
-        customerId: "alice",
-        seats: 2,
-        totalCents: 25_000,
-      });
-      assert.deepEqual(replay, first);
-      assert.deepEqual(parsed, first);
-      assert.deepEqual(yield* ledger.availability, { remaining: 3, bookings: 1 });
-    }).pipe(Effect.provide(BookingLedger.layer)),
+        assert.deepEqual(first, {
+          requestId: "repeat",
+          customerId: "alice",
+          seats: 2,
+          totalCents: 25_000,
+        });
+        assert.deepEqual(replay, first);
+        assert.deepEqual(parsed, first);
+        assert.deepEqual(yield* ledger.availability, { remaining: 3, bookings: 1 });
+      }).pipe(Effect.provide(BookingLedger.layer)),
   );
-});
 
-test("changed request details conflict without replacing the original receipt", async () => {
-  await Effect.runPromise(
+  it.effect("B04 changed request details conflict without replacing the original receipt", () =>
     Effect.gen(function* () {
       const ledger = yield* BookingLedger;
       const first = yield* bookWorkshop(request("conflict", 2, 100_000));
@@ -88,37 +84,35 @@ test("changed request details conflict without replacing the original receipt", 
       assert.deepEqual(yield* ledger.availability, { remaining: 3, bookings: 1 });
     }).pipe(Effect.provide(BookingLedger.layer)),
   );
-});
 
-test("competing reservations cannot oversell; concurrent duplicates consume seats once", async () => {
-  await Effect.runPromise(
-    Effect.gen(function* () {
-      const ledger = yield* BookingLedger;
+  it.effect(
+    "B05 competing reservations cannot oversell; concurrent duplicates consume seats once",
+    () =>
+      Effect.gen(function* () {
+        const ledger = yield* BookingLedger;
 
-      const results = yield* Effect.forEach(
-        [request("alice", 3, 100_000), request("bob", 3, 100_000)],
-        (input) => Effect.result(bookWorkshop(input)),
-        { concurrency: 2 },
-      );
+        const results = yield* Effect.forEach(
+          [request("alice", 3, 100_000), request("bob", 3, 100_000)],
+          (input) => Effect.result(bookWorkshop(input)),
+          { concurrency: 2 },
+        );
 
-      assert.equal(results.filter(Result.isSuccess).length, 1);
-      assert.equal(results.filter(Result.isFailure).length, 1);
-      assert.deepEqual(yield* ledger.availability, { remaining: 2, bookings: 1 });
+        assert.equal(results.filter(Result.isSuccess).length, 1);
+        assert.equal(results.filter(Result.isFailure).length, 1);
+        assert.deepEqual(yield* ledger.availability, { remaining: 2, bookings: 1 });
 
-      const duplicates = yield* Effect.forEach(
-        [request("shared", 2, 100_000), request("shared", 2, 100_000)],
-        bookWorkshop,
-        { concurrency: 2 },
-      );
+        const duplicates = yield* Effect.forEach(
+          [request("shared", 2, 100_000), request("shared", 2, 100_000)],
+          bookWorkshop,
+          { concurrency: 2 },
+        );
 
-      assert.deepEqual(duplicates[0], duplicates[1]);
-      assert.deepEqual(yield* ledger.availability, { remaining: 0, bookings: 2 });
-    }).pipe(Effect.provide(BookingLedger.layer)),
+        assert.deepEqual(duplicates[0], duplicates[1]);
+        assert.deepEqual(yield* ledger.availability, { remaining: 0, bookings: 2 });
+      }).pipe(Effect.provide(BookingLedger.layer)),
   );
-});
 
-test("a full ledger rejects new IDs but retains replay evidence", async () => {
-  await Effect.runPromise(
+  it.effect("B06 a full ledger rejects new IDs but retains replay evidence", () =>
     Effect.gen(function* () {
       const ledger = yield* BookingLedger;
       const first = yield* bookWorkshop(request("first", 1, 100_000));
@@ -134,10 +128,8 @@ test("a full ledger rejects new IDs but retains replay evidence", async () => {
       assert.deepEqual(yield* ledger.availability, { remaining: 2, bookings: 3 });
     }).pipe(Effect.provide(BookingLedger.layer)),
   );
-});
 
-test("cancellation after commitment preserves the receipt for a later retry", async () => {
-  await Effect.runPromise(
+  it.effect("B07 cancellation after commitment preserves the receipt for a later retry", () =>
     Effect.gen(function* () {
       const ledger = yield* BookingLedger;
       const committed = yield* Deferred.make();
@@ -160,19 +152,137 @@ test("cancellation after commitment preserves the receipt for a later retry", as
       assert(Cause.hasInterrupts(exit.cause));
       assert.equal((yield* bookWorkshop(request("cancelled", 2, 100_000))).totalCents, 25_000);
       assert.deepEqual(yield* ledger.availability, { remaining: 3, bookings: 1 });
-    }).pipe(Effect.scoped, Effect.provide(BookingLedger.layer)),
+    }).pipe(Effect.provide(BookingLedger.layer)),
   );
-});
 
-test("independent Layer builds do not share workshop state", async () => {
-  const observe = Effect.gen(function* () {
-    const ledger = yield* BookingLedger;
+  it.effect("B08 independent Layer builds do not share workshop state", () =>
+    Effect.gen(function* () {
+      const observe = Effect.gen(function* () {
+        const ledger = yield* BookingLedger;
 
-    yield* bookWorkshop(request("isolated", 1, 100_000));
+        yield* bookWorkshop(request("isolated", 1, 100_000));
 
-    return yield* ledger.availability;
-  }).pipe(Effect.provide(BookingLedger.layer));
+        return yield* ledger.availability;
+      }).pipe(Effect.provide(BookingLedger.layer));
 
-  assert.deepEqual(await Effect.runPromise(observe), { remaining: 4, bookings: 1 });
-  assert.deepEqual(await Effect.runPromise(observe), { remaining: 4, bookings: 1 });
+      assert.deepEqual(yield* observe, { remaining: 4, bookings: 1 });
+      assert.deepEqual(yield* observe, { remaining: 4, bookings: 1 });
+    }),
+  );
+
+  // Generated sequences exercise the public JSON workflow and real owner, not decideReservation.
+  // The oracle uses committed request facts and the independently stated five-seat/three-ID limits.
+  const BookingSequence = Schema.NonEmptyArray(Schema.Literals([1, 2, 3, 4])).check(
+    Schema.isMaxLength(12),
+  );
+
+  it.effect.prop(
+    "B09 generated booking sequences conserve seats and retain every committed identity",
+    [BookingSequence],
+    ([seatsByRequest]) =>
+      Effect.gen(function* () {
+        const ledger = yield* BookingLedger;
+        const committed: { id: string; seats: number; json: string }[] = [];
+        const prices = [0, 12_500, 25_000, 37_500, 50_000];
+        let consumed = 0;
+
+        for (const [index, seats] of seatsByRequest.entries()) {
+          const id = `generated-${index}`;
+          const input = request(id, seats, 100_000);
+          const shouldAccept = committed.length < 3 && consumed + seats <= 5;
+          const result = yield* Effect.result(bookWorkshop(input));
+
+          assert.equal(Result.isSuccess(result), shouldAccept);
+
+          if (Result.isSuccess(result)) {
+            committed.push({ id, seats, json: input });
+            consumed += seats;
+          }
+
+          assert.deepEqual(yield* ledger.availability, {
+            remaining: 5 - consumed,
+            bookings: committed.length,
+          });
+
+          // Totals alone miss replacement of old receipts; replay every prior identity after each step.
+          for (const prior of committed) {
+            assert.deepEqual(yield* bookWorkshop(prior.json), {
+              requestId: prior.id,
+              customerId: "alice",
+              seats: prior.seats,
+              totalCents: prices[prior.seats],
+            });
+          }
+        }
+      }).pipe(Effect.provide(BookingLedger.layer)),
+    { arbitrary: { runs: 64, seed: 20261021 } },
+  );
+
+  it.effect(
+    "B10 changed admitted request fields reject while preflight budget failure retains its precedence",
+    () =>
+      Effect.gen(function* () {
+        const ledger = yield* BookingLedger;
+        const input = request("stable", 2, 100_000);
+
+        yield* bookWorkshop(input);
+
+        for (const changed of [
+          request("stable", 1, 100_000),
+          input.replace('"alice"', '"bob"'),
+          input.replace('"seats"', '"note":"new note","seats"'),
+          request("stable", 2, 90_000),
+        ]) {
+          const result = yield* Effect.result(bookWorkshop(changed));
+
+          assert(Result.isFailure(result));
+          assert.equal(result.failure._tag, "RequestConflict");
+          assert.deepEqual(yield* bookWorkshop(input), {
+            requestId: "stable",
+            customerId: "alice",
+            seats: 2,
+            totalCents: 25_000,
+          });
+        }
+
+        const unaffordable = yield* Effect.result(bookWorkshop(request("stable", 2, 1)));
+
+        assert(Result.isFailure(unaffordable));
+        assert.equal(unaffordable.failure._tag, "BudgetExceeded");
+        assert.deepEqual(yield* ledger.availability, { remaining: 3, bookings: 1 });
+      }).pipe(Effect.provide(BookingLedger.layer)),
+  );
+
+  it.effect("B11 exact budget and capacity boundaries admit affordable requests inclusively", () =>
+    Effect.gen(function* () {
+      const ledger = yield* BookingLedger;
+      const fourSeats = yield* bookWorkshop(request("four", 4, 50_000));
+      const lastSeat = yield* bookWorkshop(request("last", 1, 12_500));
+
+      assert.deepEqual(fourSeats, {
+        requestId: "four",
+        customerId: "alice",
+        seats: 4,
+        totalCents: 50_000,
+      });
+      assert.deepEqual(lastSeat, {
+        requestId: "last",
+        customerId: "alice",
+        seats: 1,
+        totalCents: 12_500,
+      });
+      assert.deepEqual(yield* ledger.availability, { remaining: 0, bookings: 2 });
+
+      const excess = yield* Effect.result(bookWorkshop(request("excess", 1, 12_500)));
+
+      assert(Result.isFailure(excess));
+      assert.equal(excess.failure._tag, "SoldOut");
+      assert.deepEqual(yield* bookWorkshop(request("four", 4, 50_000)), {
+        requestId: "four",
+        customerId: "alice",
+        seats: 4,
+        totalCents: 50_000,
+      });
+    }).pipe(Effect.provide(BookingLedger.layer)),
+  );
 });
