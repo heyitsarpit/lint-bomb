@@ -167,7 +167,8 @@ These helpers do not replace complete boundary validation.
 Avoid unchecked assertions and parallel handwritten types for schema-owned data.
 
 Avoid internal readonly/freeze boilerplate; preserve public contract guarantees.
-Capture once when a boundary requires isolation.
+Copy and validate caller-owned values when a boundary retains them. Return detached mutable records
+when callers must not be able to change retained facts. Readonly types alone do not provide runtime isolation.
 `Data` does not own transitions or resource lifetimes.
 
 ## 3. Services own application state and lifetimes
@@ -222,6 +223,7 @@ Effect processes use a platform runner such as `NodeRuntime.runMain`.
 
 Prefer reusable function constructors over functions that only wrap and return `Effect.gen`.
 Keep a single synchronous operation as `Effect.sync` rather than adding a generator wrapper.
+A function returning an existing Effect primitive can remain a plain function.
 Construction stays inert. Generator bodies already defer synchronous code.
 
 | Combinator             | Role                                                   |

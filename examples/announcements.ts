@@ -1,6 +1,15 @@
+// Flow: source capability -> content admission -> banner; the application chooses the source Layer.
+// Concern = responsibility; Boundary = its implementation through a contract.
+// Protocol = data with agreed meaning; Established fact = what construction or validation proves.
+// Composition level = depth in this workflow, not a required folder or class.
 import { Context, Data, Effect, FileSystem, Layer, Schema } from "effect";
 import type { PlatformError } from "effect/PlatformError";
 
+/*****************************************************************************/
+/* Level 1: Source capability and interchangeable implementations */
+/*****************************************************************************/
+
+// Contract: read returns wire text or AnnouncementUnavailable; content validity is established downstream.
 export class AnnouncementUnavailable extends Data.TaggedError("AnnouncementUnavailable")<{
   cause: PlatformError;
 }> {}
@@ -35,6 +44,12 @@ export const AnnouncementFile = {
     ),
 };
 
+/*****************************************************************************/
+/* Level 1: Content admission */
+/*****************************************************************************/
+
+// Protocol: Announcement carries nonempty, bounded content after successful admission.
+// Both source implementations share this boundary, so parsing rules have one authority.
 const Announcement = Schema.Struct({
   title: Schema.NonEmptyString.check(Schema.isMaxLength(80)),
   message: Schema.NonEmptyString.check(Schema.isMaxLength(500)),
@@ -44,6 +59,11 @@ const decodeAnnouncement = Schema.decodeEffect(Schema.fromJsonString(Announcemen
   onExcessProperty: "error",
 });
 
+/*****************************************************************************/
+/* Level 0: Banner workflow */
+/*****************************************************************************/
+
+// Composition site: acquire text -> admit content -> render; source choice stays with the application.
 // The consumer only requires AnnouncementSource. It cannot select or inspect an implementation.
 // Schema establishes content validity once, after either source crosses the wire boundary.
 export const announcementBanner = Effect.fn("announcementBanner")(function* () {
@@ -51,5 +71,6 @@ export const announcementBanner = Effect.fn("announcementBanner")(function* () {
   const text = yield* source.read;
   const announcement = yield* decodeAnnouncement(text);
 
+  // Carry established facts: rendering relies on admitted content; it does not recheck required fields.
   return `${announcement.title}: ${announcement.message}`;
 });

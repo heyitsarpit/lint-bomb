@@ -10,6 +10,17 @@
 //   Keep IDs, commands, payloads, and per-operation options as arguments.
 // - Layer: service construction, dependency wiring, and acquired-resource lifetime management.
 //
+// Read the demos using these terms from code-composition, code-correctness, and to-spec:
+// - Concern: a conceptual responsibility; a Boundary implements it through a public contract.
+// - Composition level: depth of decomposition; reference sections below are independent recipes.
+// - Protocol: a data shape with agreed meaning; an Established fact needs construction or validation.
+// - Requirement: observable behavior; an Invariant must hold at its named observation points.
+// - Owner: authority preserving an invariant; Publication makes a complete state change visible.
+// - Test obligation: a public-boundary check derived from Requirements and Invariants.
+// Enforcement explains how code preserves a guarantee; passing Tests supply evidence, not exhaustive proof.
+// Carry established facts downstream: consumers use admitted protocols without repeating admission.
+// Recheck changing-state facts at use; revalidate values only when their validity is no longer established.
+//
 // In booking.ts: Schema admits BookingRequest -> BookingLedger reserves seats -> Data models BookingOutcome.
 // A Schema.Class models a validated value; having methods alone does not make it a service.
 import {
@@ -39,7 +50,6 @@ import {
   Result,
   Schedule,
   Schema,
-  Scope,
   Stream,
   Struct,
   flow,
@@ -52,7 +62,9 @@ import { SqlClient } from "effect/sql";
 import { TestClock } from "effect/testing";
 import { readFile } from "node:fs/promises";
 
-// 1. Records, admission, and relationships ---------------------------------------
+/*****************************************************************************/
+/* Reference 1: Protocols, admission, and established facts */
+/*****************************************************************************/
 
 export const Quantity = Schema.Int.check(Schema.isGreaterThan(0));
 
@@ -145,7 +157,9 @@ export const sameRequest = Schema.toEquivalence(AdmittedRequest);
 // Valid generated inputs supplement invalid, aliasing, identity, and lifecycle cases.
 export const sampleQuantities = Arbitrary.sampleEffect(Arbitrary.schema(Quantity));
 
-// 2. Closed variants, Option, and Result ----------------------------------------
+/*****************************************************************************/
+/* Reference 2: Closed protocols, absence, and pure decisions */
+/*****************************************************************************/
 
 // Internal lifecycle facts: trusted constructors, no runtime admission or wire contract required.
 export type JobState = Data.TaggedEnum<{
@@ -212,7 +226,9 @@ export const missingNotes = (values: Option.Option<string>[]) => values.filter(O
 
 export const looksLikeRequest = <Input>(value: Input) => Predicate.hasProperty(value, "id");
 
-// 3. Plain transformations and inference ----------------------------------------
+/*****************************************************************************/
+/* Reference 3: Pure transformation boundaries */
+/*****************************************************************************/
 
 export const doubleQuantity = (value: number) => value * 2;
 
@@ -233,7 +249,9 @@ export const add: {
   (value: number, amount: number): number;
 } = Function.dual(2, (value: number, amount: number) => value + amount);
 
-// 4. Failures, constructors, and composition ------------------------------------
+/*****************************************************************************/
+/* Reference 4: Failure contracts and Effect composition */
+/*****************************************************************************/
 
 export class Unavailable extends Data.TaggedError("Unavailable")<{ operation: string }> {}
 
@@ -317,8 +335,11 @@ export const discardSuccess = <A, E, R>(run: Effect.Effect<A, E, R>) => run.pipe
 export const followedBy = <A, E, R>(read: Effect.Effect<A, E, R>) =>
   read.pipe(Effect.andThen(Effect.logDebug("Read finished")));
 
-// 5. Services and Layers: one private state owner --------------------------------
+/*****************************************************************************/
+/* Reference 5: Capability boundaries, ownership, and application assembly */
+/*****************************************************************************/
 
+// Composition: host wiring -> Counter operations -> private Ref; Settings is a construction dependency.
 // Application configuration supplied through Context; each operation still takes its own inputs.
 export class Settings extends Context.Service<Settings, { name: string }>()(
   "lint-bomb/examples/style/Settings",
@@ -348,9 +369,8 @@ export class Counter extends Context.Service<
       const settings = yield* Settings;
       const total = yield* Ref.make(0);
 
-      const add = Effect.fnUntraced(function* (amount: number) {
-        return yield* Ref.modify(total, (value) => [value + amount, value + amount]);
-      });
+      const add = (amount: number) =>
+        Ref.modify(total, (value) => [value + amount, value + amount]);
 
       const read = Ref.get(total).pipe(
         Effect.map((value) => ({ name: settings.name, total: value })),
@@ -361,6 +381,7 @@ export class Counter extends Context.Service<
   );
 }
 
+// Composition site: choose configuration and supply it once when building the Counter capability.
 // App-local data; no process.env access or mutable global application instance.
 export const SettingsLive = Settings.layer.pipe(
   Layer.provide(ConfigProvider.layer(ConfigProvider.fromUnknown({ NAME: "demo" }))),
@@ -399,11 +420,9 @@ export const revealAtForeignAdapter = (token: Redacted.Redacted) => Redacted.val
 // Calendar time: reporting.ts uses DateTime.now, named zones, and calendar-day arithmetic.
 // Use Schema DateTime codecs at ingress; use Duration for elapsed time and Schedule for recurrence.
 
-// 6. Scoped lifetime, time, and work coordination --------------------------------
-
-export const ownScope = Effect.acquireRelease(Scope.make(), (scope, exit) =>
-  Scope.close(scope, exit),
-);
+/*****************************************************************************/
+/* Reference 6: Resource lifetime, time, and work coordination */
+/*****************************************************************************/
 
 export const scopedWorker = Effect.scoped(
   Effect.gen(function* () {
@@ -428,9 +447,6 @@ export const elapsed = Effect.gen(function* () {
 // tracking.test.ts drives the real workflow with TestClock instead of waiting for wall-clock timers.
 export const retryRead = <A, E, R>(read: Effect.Effect<A, E, R>) =>
   Effect.retry(read, Schedule.recurs(2));
-
-export const parallelLengths = (values: string[]) =>
-  Effect.forEach(values, (value) => Effect.succeed(value.length), { concurrency: 4 });
 
 export const mailbox = Effect.gen(function* () {
   const inbox = yield* Queue.bounded<number>(16);
@@ -459,7 +475,9 @@ export const advanceTestTime = TestClock.adjust(Duration.seconds(1));
 
 export const recordRequestMetric = Metric.update(Metric.counter("style_requests"), 1);
 
-// 7. Network/storage adapters: external recipes, not run by booking.ts ----------------
+/*****************************************************************************/
+/* Reference 7: External network and storage boundaries */
+/*****************************************************************************/
 
 export const requestApi = HttpApi.make("Jobs").add(
   HttpApiGroup.make("jobs").add(

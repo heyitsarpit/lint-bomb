@@ -421,4 +421,86 @@ describe("Routing policy and shared delivery gateway", () => {
         }).pipe(Effect.provide(makeNotificationApp(admitted.success, DeliveryGateway.layer)));
       }),
   );
+
+  it("P09 changing a preview cannot alter the source policy", () => {
+    const admitted = loadPolicy(json(example));
+
+    assert(Result.isSuccess(admitted));
+
+    const webhook = admitted.success
+      .preview("critical")
+      .channels.find((channel) => channel._tag === "Webhook");
+
+    assert(webhook);
+    Object.assign(webhook, { url: "http://changed.example.com" });
+
+    assert.deepEqual(admitted.success.preview("critical").channels, [
+      { _tag: "MailingList", id: "team", list: "engineering" },
+      { _tag: "Webhook", id: "pager", url: "https://alerts.example.com/incidents" },
+    ]);
+  });
+
+  it.effect("G06 caller mutation after Layer construction cannot change captured routing", () =>
+    Effect.gen(function* () {
+      const admitted = loadPolicy(json(example));
+
+      assert(Result.isSuccess(admitted));
+
+      yield* Effect.gen(function* () {
+        const notifier = yield* IncidentNotifier;
+
+        Object.assign(admitted.success.routes.warning, { 0: admitted.success.routes.critical[0] });
+        Object.assign(admitted.success.channels[0], { id: "changed" });
+
+        const outcomes = yield* notifier.notify(
+          new Incident({ severity: "warning", summary: "Still team" }),
+        );
+
+        assert.deepEqual(
+          outcomes.map((outcome) => ({ ...outcome })),
+          [{ _tag: "Simulated", sequence: 1, channelId: "team", message: "Still team" }],
+        );
+      }).pipe(Effect.provide(makeNotificationApp(admitted.success, DeliveryGateway.layer)));
+    }),
+  );
+
+  it.effect("G07 Layer construction rejects a policy invalidated before capture", () =>
+    Effect.gen(function* () {
+      const admitted = loadPolicy(json(example));
+
+      assert(Result.isSuccess(admitted));
+      Object.assign(admitted.success.routes.warning, { 0: "missing" });
+
+      const result = yield* IncidentNotifier.pipe(
+        Effect.provide(makeNotificationApp(admitted.success, DeliveryGateway.layer)),
+        Effect.result,
+      );
+
+      assert(Result.isFailure(result));
+      assert.equal(result.failure._tag, "Composite");
+    }),
+  );
+
+  // Test obligation from G-R9: operation admission must precede any shared quota spending.
+  it.effect("G08 diagnostics rejects invalid policy without consuming shared quota", () =>
+    Effect.gen(function* () {
+      const admitted = loadPolicy(json(example));
+
+      assert(Result.isSuccess(admitted));
+
+      const diagnostics = yield* PolicyDiagnostics;
+
+      yield* diagnostics.check(admitted.success);
+      assert.deepEqual(yield* diagnostics.usage, { accepted: 2, remaining: 2 });
+
+      // Invalidate a caller-owned value after construction, before the next operation admits it.
+      Object.assign(admitted.success.routes.warning, { 0: "missing" });
+
+      const result = yield* Effect.result(diagnostics.check(admitted.success));
+
+      assert(Result.isFailure(result));
+      assert.equal(result.failure._tag, "Composite");
+      assert.deepEqual(yield* diagnostics.usage, { accepted: 2, remaining: 2 });
+    }).pipe(Effect.provide(PolicyDiagnostics.layer.pipe(Layer.provide(DeliveryGateway.layer)))),
+  );
 });

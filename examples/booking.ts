@@ -1,30 +1,12 @@
-// Run: nub run demo. Verify: nub run check:demo.
-// Requirements, boundary invariants, executed checks, and open obligations: ./README.md.
-//
-// COMPOSITION: name concerns, then connect them through values with established meaning.
-// JSON -> BookingRequest (valid fields) -> BookingQuote (affordable) -> BookingReceipt (committed).
-// Parsing knows wire rules, pricing knows price policy, and the ledger owns changing state.
-// Each boundary exposes its result, failures, and dependencies; ordering stays in bookWorkshop.
-// A protocol is shared unchanged unless its meaning changes; layers do not each need a new DTO.
-//
-// CORRECTNESS: value validity belongs at construction; changing-state facts belong to their owner.
-// One ledger owns the invariant: remaining seats + seats in retained receipts = five.
-// It also owns: nonnegative availability, at most three receipts, and no duplicate debit.
-// Every rejected transition leaves both seat availability and receipts unchanged.
-// Ref.modify publishes the debit and receipt together; typed errors describe rejected transitions.
-//
-// COVERAGE: admission, pure policy, atomic ownership, retry identity, bounded retention,
-// error translation, exhaustive presentation, bounded concurrent calls, and isolated Layer builds.
-// Behavior checks cover rejection, replay, competition, and cancellation before/after commitment.
-//
-// NOT COVERED:
-// - Durable storage, restart recovery, distributed transactions, payments, or outbox reconciliation.
-// - HTTP/authentication, transport byte limits, or admission limits for an unbounded caller population.
-// - Resource acquisition/finalizers, cleanup failure, long-lived host runtimes, or background workers.
-// - Time/retry schedules, queues/backpressure, streams, caching, or dynamic dependency graphs.
-// - Branded IDs, relational schema filters, schema-owned variants, or configuration/secrets.
-// This is an in-memory owner for one fixed-price workshop; its retry guarantee lasts one Layer build.
-// Trusted internal protocols are not security capabilities; Data constructors do not validate them.
+// Run: nub run demo. Requirements, invariants, and evidence: ./README.md.
+// Flow: host -> submission -> booking -> admission, pricing, atomic reservation.
+// Concern = responsibility; Boundary = its implementation through a contract.
+// Protocol = data with agreed meaning; Established fact = what construction or validation proves.
+// Composition level = depth in the call hierarchy, not a folder or required class.
+// Requirement = observable behavior; Invariant = a property at named observation points.
+// Owner = authority preserving an invariant; Publication = one visible, complete state change.
+// Enforcement = the mechanism; Test obligation = a public-boundary check of the guarantee.
+// One Layer build owns capacity and replay evidence; this is not a durable ledger.
 import { NodeRuntime } from "@effect/platform-node";
 import {
   Context,
@@ -40,10 +22,11 @@ import {
   Tuple,
 } from "effect";
 
-// CONCERN: admission. Schema validates the earliest facts the boundary can establish.
-// Struct/check carry field and numeric bounds inward, so pricing does not repeat those checks.
-// OptionFromOptionalNullOr normalizes equivalent absence forms into one domain representation.
-// Availability is deliberately absent here: another booking can change it before reservation.
+/*****************************************************************************/
+/* Level 3: Admission boundary and wire protocols */
+/*****************************************************************************/
+
+// Protocol: BookingRequest carries admitted field types, bounds, and normalized absence.
 const BookingRequest = Schema.Struct({
   requestId: Schema.NonEmptyString.check(Schema.isMaxLength(80)),
   customerId: Schema.NonEmptyString.check(Schema.isMaxLength(80)),
@@ -54,8 +37,8 @@ const BookingRequest = Schema.Struct({
 
 type BookingRequest = typeof BookingRequest.Type;
 
-// PROTOCOL: a receipt means reservation committed, not merely that the request was affordable.
-// Schema owns its wire representation; the ledger's transition establishes the commitment fact.
+// Protocol: BookingReceipt denotes a committed reservation, not merely an affordable request.
+// The ledger establishes commitment; this Schema owns the receipt representation.
 const BookingReceipt = Schema.Struct({
   requestId: Schema.NonEmptyString,
   customerId: Schema.NonEmptyString,
@@ -75,12 +58,9 @@ export const encodeReceipt = Schema.encodeEffect(Schema.fromJsonString(BookingRe
 
 // RETRY IDENTITY: compare admitted domain values, including normalized notes and budget.
 // toType removes wire transformations; toEquivalence derives comparison from the same contract.
-// The receipt alone lacks facts needed to detect changed requests, so retain the original quote.
+// The receipt alone lacks facts needed to detect changed requests, so retain the admitted request.
 const sameRequest = Schema.toEquivalence(Schema.toType(BookingRequest));
 
-// FAILURE CONTRACT: Data.TaggedError gives expected failures stable tags and useful recovery fields.
-// These errors stay inside the process; no serialized error schema is needed.
-// InvalidBooking retains the structured parser cause instead of destroying diagnostic evidence.
 export class InvalidBooking extends Data.TaggedError("InvalidBooking")<{
   cause: Schema.SchemaError;
 }> {}
@@ -103,17 +83,21 @@ export class LedgerFull extends Data.TaggedError("LedgerFull")<{
   limit: number;
 }> {}
 
-// ESTABLISHED FACT: quoteBooking accepted the current fixed price within this request's budget.
-// Preserve the admitted request unchanged; adding a price changes meaning and justifies a quote.
-// Data.Class is a trusted value container. Its constructor itself does not enforce affordability.
+/*****************************************************************************/
+/* Level 3: Pricing boundary */
+/*****************************************************************************/
+
+// Concern: pure pricing consumes admitted facts without owning state or requiring a Service.
+// Protocol: BookingQuote carries the established fact that this request can afford its price.
+// Availability is a changing-state fact, checked by the Owner at use.
+// Only the Service constructs quotes after admission and pricing; Data itself does not validate.
 class BookingQuote extends Data.Class<{
   request: BookingRequest;
   totalCents: number;
 }> {}
 
-// CONCERN: pricing policy. It needs no state, I/O, or injected capability, so use a plain function.
-// Result preserves an expected refusal as data; the caller chooses how to compose it with execution.
-// Input bounds make multiplication safe: at most four seats, priced at 12,500 cents each.
+// Carry established facts: admission proved positive, bounded seats; pricing does not check them again.
+// Affordability is a new fact established here, not a repetition of field validation.
 const quoteBooking = (request: BookingRequest) => {
   const totalCents = request.seats * 12_500;
 
@@ -128,20 +112,29 @@ const quoteBooking = (request: BookingRequest) => {
 
 type ReservationFailure = SoldOut | RequestConflict | LedgerFull;
 
+type BookingFailure = InvalidBooking | BudgetExceeded | ReservationFailure;
+
+/*****************************************************************************/
+/* Level 3: Reservation decision */
+/*****************************************************************************/
+
+// Concern: resolve identity and capacity together; only the ledger invokes this transition.
 type LedgerState = {
   remaining: number;
-  bookings: HashMap.HashMap<string, { quote: BookingQuote; receipt: BookingReceipt }>;
+  bookings: HashMap.HashMap<string, { request: BookingRequest; receipt: BookingReceipt }>;
 };
 
 // A pure transition keeps reservation policy readable. Only the owner calls it, inside Ref.modify.
+// The private quote carries admitted fields and affordability; reservation relies on both.
+// Identity and current capacity require checks here because admission cannot establish them.
 const decideReservation = (current: LedgerState, quote: BookingQuote) => {
   const previous = HashMap.get(current.bookings, quote.request.requestId);
 
   // Replays precede capacity checks: a full ledger must still honor an existing receipt.
   // Option distinguishes a missing identity; it does not confuse absence with lookup failure.
   if (Option.isSome(previous)) {
-    const result = sameRequest(previous.value.quote.request, quote.request)
-      ? Result.succeed(previous.value.receipt)
+    const result = sameRequest(previous.value.request, quote.request)
+      ? Result.succeed({ ...previous.value.receipt })
       : Result.fail(new RequestConflict({ requestId: quote.request.requestId }));
 
     return Tuple.make(result, current);
@@ -174,22 +167,26 @@ const decideReservation = (current: LedgerState, quote: BookingQuote) => {
   // PUBLICATION: observers cannot see a seat debit without its retry receipt, or vice versa.
   // Tuple expresses Ref.modify's result/next-state protocol; all refusal paths keep current.
   // No external effects belong here: local atomicity cannot make payment or email atomic.
-  return Tuple.make(Result.succeed(receipt), {
+  return Tuple.make(Result.succeed({ ...receipt }), {
     remaining: current.remaining - receipt.seats,
-    bookings: HashMap.set(current.bookings, receipt.requestId, { quote, receipt }),
+    bookings: HashMap.set(current.bookings, receipt.requestId, { request: quote.request, receipt }),
   });
 };
 
-// OWNER: availability and retry evidence must change together, so give them one service and one Ref.
-// Context.Service exposes domain operations and an explicit dependency, not the private state cell.
-// Layer.effect allocates a fresh owner when built; importing the module allocates no application state.
-// HashMap supports keyed lookup and persistent updates without leaking a mutable registry.
-// It is not inherently bounded: the explicit three-receipt admission check supplies that guarantee.
-// Retention policy rejects new IDs rather than evicting evidence and weakening retry guarantees.
+/*****************************************************************************/
+/* Level 2: Booking workflow and state owner */
+/*****************************************************************************/
+
+// Composition site: book orders admission -> pricing -> reservation.
+// Contract: JSON -> BookingReceipt; fails BookingFailure; state belongs to this Layer build.
+// Owner: BookingLedger controls capacity and committed identities during one Layer build.
+// Invariant B-I2: remaining + committed seat quantities = 5 at every public Observation.
+// Enforcement: one Ref.modify publishes the receipt and matching debit together.
+// Rejection and replay preserve state; detached receipts protect retained facts from caller mutation.
 export class BookingLedger extends Context.Service<
   BookingLedger,
   {
-    reserve: (quote: BookingQuote) => Effect.Effect<BookingReceipt, ReservationFailure>;
+    book: (json: string) => Effect.Effect<BookingReceipt, BookingFailure>;
     availability: Effect.Effect<{ remaining: number; bookings: number }>;
   }
 >()("lint-bomb/examples/booking/BookingLedger") {
@@ -198,7 +195,13 @@ export class BookingLedger extends Context.Service<
     Effect.gen(function* () {
       const state = yield* Ref.make<LedgerState>({ remaining: 5, bookings: HashMap.empty() });
 
-      const reserve = Effect.fnUntraced(function* (quote: BookingQuote) {
+      const book = Effect.fn("BookingLedger.book")(function* (json: string) {
+        const request = yield* decodeBooking(json).pipe(
+          Effect.mapError((cause) => new InvalidBooking({ cause })),
+        );
+
+        const quote = yield* Effect.fromResult(quoteBooking(request));
+
         return yield* Ref.modify<LedgerState, Result.Result<BookingReceipt, ReservationFailure>>(
           state,
           (current) => decideReservation(current, quote),
@@ -213,31 +216,22 @@ export class BookingLedger extends Context.Service<
         })),
       );
 
-      return BookingLedger.of({ reserve, availability });
+      return BookingLedger.of({ book, availability });
     }),
   );
 }
 
-// COMPOSITE CONTRACT: JSON -> Receipt; fails with admission, budget, or reservation errors;
-// requires BookingLedger. Callers need not coordinate parsing, pricing, and mutation themselves.
-// Effect.fn composes execution and names the trace span; fromResult lifts only the pure decision.
-// mapError translates parser vocabulary into this workflow's vocabulary while retaining the cause.
-// A failure before reservation changes nothing. After commitment, retry the identical request ID.
-// Cancellation cannot split Ref.modify, but it can prevent a caller from observing a committed receipt.
-export const bookWorkshop = Effect.fn("bookWorkshop")(function* (json: string) {
-  const request = yield* decodeBooking(json).pipe(
-    Effect.mapError((cause) => new InvalidBooking({ cause })),
-  );
+// Boundary contract: JSON -> BookingReceipt; fails BookingFailure; needs BookingLedger.
+// The Service composes admission, pricing, and reservation; callers need not coordinate these stages.
+// Quotes stay private; cancellation may hide a committed result but cannot split publication.
+export const bookWorkshop = (json: string) => BookingLedger.use((ledger) => ledger.book(json));
 
-  const quote = yield* Effect.fromResult(quoteBooking(request));
-  const ledger = yield* BookingLedger;
+/*****************************************************************************/
+/* Level 1: Submission and presentation */
+/*****************************************************************************/
 
-  return yield* ledger.reserve(quote);
-});
-
-// PRESENTATION PROTOCOL: confirmed and rejected carry different facts, so use closed Data variants.
-// These are trusted host values; Schema already owns the serialized receipt contract.
-// TaggedEnum/$match require explicit handling of every case without synchronized status flags.
+// Concern: translate domain outcomes for the host; keep the BookingReceipt protocol unchanged.
+// BookingOutcome adds presentation meaning, so it warrants its own closed variants.
 type BookingOutcome = Data.TaggedEnum<{
   Confirmed: { receipt: BookingReceipt };
   Rejected: { message: string };
@@ -271,7 +265,12 @@ const displayOutcome = BookingOutcome.$match({
   Rejected: ({ message }) => Effect.succeed(`Rejected: ${message}`),
 });
 
-// COMPOSITION ROOT: provide the Layer once so every booking in this run shares the same owner.
+/*****************************************************************************/
+/* Level 0: Host composition */
+/*****************************************************************************/
+
+// Composition site: choose batch concurrency, retries, presentation, and one shared ledger Layer.
+// Lower boundaries own reservation guarantees; this caller owns how the batch is run.
 export const runDemo = Effect.gen(function* () {
   const firstRequest = `{"requestId":"booking-1","customerId":"alice","seats":3,"budgetCents":40000}`;
   const competingRequest = `{"requestId":"booking-2","customerId":"bob","seats":3,"budgetCents":40000}`;

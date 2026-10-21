@@ -33,7 +33,7 @@
     "test": "node --experimental-strip-types test/rules.test.ts",
     "test:source-cli": "node --experimental-strip-types src/rules/typescript/require-readable-spacing-cli.test.ts",
     "test:consumer": "nub run build && node test/consumer.test.mjs",
-    "check": "nub run typecheck && nub run test && nub run test:source-cli && nub run test:consumer"
+    "check": "nub run typecheck && nub run test && nub run test:source-cli && nub run test:consumer && nub run check:demo"
   },
   "dependencies": {
     "@oxlint/plugins": "1.81.0"

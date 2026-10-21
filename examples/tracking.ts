@@ -1,7 +1,16 @@
+// Flow: tracking workflow -> carrier lookup; the workflow composes retry and deadline policy.
+// Concern = responsibility; Boundary = its implementation through a contract.
+// Protocol = data with agreed meaning; Established fact = what construction or validation proves.
+// Composition level = depth in this workflow, not a required folder or class.
 // A read-only carrier lookup is safe to repeat. A mutation would need a separate idempotency contract.
 // The carrier adapter owns wire decoding; this module accepts its trusted domain values and errors.
 import { Clock, Context, Data, Effect, Schedule } from "effect";
 
+/*****************************************************************************/
+/* Level 1: Carrier capability and domain protocols */
+/*****************************************************************************/
+
+// Protocol: ParcelStatus is trusted adapter output; Data constructs values without admitting wire input.
 export class CarrierUnavailable extends Data.TaggedError("CarrierUnavailable")<{
   trackingId: string;
 }> {}
@@ -29,6 +38,13 @@ export class Carrier extends Context.Service<
   }
 >()("lint-bomb/examples/tracking/Carrier") {}
 
+/*****************************************************************************/
+/* Level 0: Tracking workflow and execution policy */
+/*****************************************************************************/
+
+// Contract: tracking ID -> status and observation time; needs Carrier; preserves terminal lookup failures.
+// Requirement: at most five attempts; the deadline bounds the whole operation with cooperative cancellation.
+// Composition site: retry transient reads, apply the deadline, then observe successful completion time.
 // Schedule.min selects the shorter delay: exponential backoff capped at 400ms.
 // Both component schedules continue indefinitely; upTo bounds the combined policy to four retries.
 // Schedule owns each execution's progress; reusing this value does not share mutable retry state.
@@ -56,5 +72,7 @@ export const trackParcel = Effect.fn("trackParcel")(function* (trackingId: strin
   // Read injectable time only after success; do not capture Date.now() at module construction.
   const observedAt = yield* Clock.currentTimeMillis;
 
+  // Carry established facts: preserve the adapter's domain result without decoding or rebuilding it.
+  // Wire admission belongs to the real adapter; this example supplies only its trusted contract.
   return { status, observedAt };
 });

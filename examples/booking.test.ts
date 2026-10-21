@@ -85,6 +85,8 @@ describe("Workshop booking", () => {
     }).pipe(Effect.provide(BookingLedger.layer)),
   );
 
+  // Test obligation: competing calls must preserve capacity and identity guarantees.
+  // concurrency: 2 permits overlap; it does not force every possible interleaving.
   it.effect(
     "B05 competing reservations cannot oversell; concurrent duplicates consume seats once",
     () =>
@@ -170,8 +172,9 @@ describe("Workshop booking", () => {
     }),
   );
 
-  // Generated sequences exercise the public JSON workflow and real owner, not decideReservation.
-  // The oracle uses committed request facts and the independently stated five-seat/three-ID limits.
+  // Requirements B-R2/R3/R5 -> Invariants B-I1/I2/I3/I4 -> public-boundary Test obligation B09.
+  // Generated sequences check capacity and retained identities after each operation.
+  // Expected results use admitted request facts and declared limits, not the private transition.
   const BookingSequence = Schema.NonEmptyArray(Schema.Literals([1, 2, 3, 4])).check(
     Schema.isMaxLength(12),
   );
@@ -283,6 +286,55 @@ describe("Workshop booking", () => {
         seats: 4,
         totalCents: 50_000,
       });
+    }).pipe(Effect.provide(BookingLedger.layer)),
+  );
+
+  it.effect("B12 changing returned receipts cannot alter retained booking facts", () =>
+    Effect.gen(function* () {
+      const input = request("isolated", 2, 100_000);
+      const first = yield* bookWorkshop(input);
+
+      // Simulate mutation by JavaScript consumers despite the readonly TypeScript view.
+      Object.assign(first, { seats: 999, totalCents: 1 });
+
+      const replay = yield* bookWorkshop(input);
+
+      assert.deepEqual(replay, {
+        requestId: "isolated",
+        customerId: "alice",
+        seats: 2,
+        totalCents: 25_000,
+      });
+
+      Object.assign(replay, { requestId: "changed", seats: 0 });
+
+      const ledger = yield* BookingLedger;
+
+      assert.deepEqual(yield* bookWorkshop(input), {
+        requestId: "isolated",
+        customerId: "alice",
+        seats: 2,
+        totalCents: 25_000,
+      });
+      assert.deepEqual(yield* ledger.availability, { remaining: 3, bookings: 1 });
+    }).pipe(Effect.provide(BookingLedger.layer)),
+  );
+
+  it.effect("B13 the Service itself admits input before touching reservations", () =>
+    Effect.gen(function* () {
+      const ledger = yield* BookingLedger;
+      const invalid = yield* Effect.result(ledger.book(request("forged", -1, 100_000)));
+
+      assert(Result.isFailure(invalid));
+      assert.equal(invalid.failure._tag, "InvalidBooking");
+      assert.deepEqual(yield* ledger.availability, { remaining: 5, bookings: 0 });
+      assert.deepEqual(yield* ledger.book(request("direct", 2, 100_000)), {
+        requestId: "direct",
+        customerId: "alice",
+        seats: 2,
+        totalCents: 25_000,
+      });
+      assert.deepEqual(yield* ledger.availability, { remaining: 3, bookings: 1 });
     }).pipe(Effect.provide(BookingLedger.layer)),
   );
 });

@@ -1,7 +1,15 @@
+// Concern = responsibility; Boundary = its implementation through a contract.
+// Protocol = data with agreed meaning; Established fact = what construction or validation proves.
+// Composition level = depth in this workflow, not a required folder or class.
 // Concern: summarize supplied usage for today's calendar day in the customer's named zone.
 // No storage, service wrapper, or timer is needed: Schema admission + calendar arithmetic suffice.
 import { Array as Arr, DateTime, Effect, Schema } from "effect";
 
+/*****************************************************************************/
+/* Level 1: Usage admission */
+/*****************************************************************************/
+
+// Protocol: UsageRequest carries valid zone, instant, and bounded quantity facts into calculation.
 const UsageRequest = Schema.Struct({
   timeZone: Schema.TimeZoneNamedFromString,
   events: Schema.Array(
@@ -18,8 +26,18 @@ const decodeRequest = Schema.decodeEffect(Schema.fromJsonString(UsageRequest), {
   onExcessProperty: "error",
 });
 
+/*****************************************************************************/
+/* Level 0: Daily report workflow */
+/*****************************************************************************/
+
+// Composition site: admit the entire request -> capture one instant -> select the day -> aggregate.
+// Contract: JSON -> report or SchemaError; current time comes from Effect's injected Clock.
+// Invariant: totalUnits is an exact integer in [0, 1,000,000,000] for every successful report.
 export const dailyUsageReport = Effect.fn("dailyUsageReport")(function* (json: string) {
   const request = yield* decodeRequest(json);
+
+  // Carry established facts: calendar arithmetic consumes admitted zones and instants directly.
+  // Aggregation relies on admitted quantity bounds; filtering selects the day, not valid input.
 
   // One injected instant owns both day selection and observedAt. Tests control it with TestClock.
   const now = yield* DateTime.now;

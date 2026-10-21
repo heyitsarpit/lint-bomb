@@ -1,12 +1,15 @@
 // Run: nub run demo:policy. Verify both examples: nub run check:demo.
 // Requirements, boundary invariants, executed checks, and open obligations: ./README.md.
 //
-// COMPOSITION: JSON -> validated RoutingPolicy -> trusted Incident -> shared delivery capability.
-// Schema owns admission and wire representations. The class owns pure policy queries.
-// CORRECTNESS: Schema establishes stable value facts; DeliveryGateway owns changing quota state.
-// Data models internally created incidents and outcomes, not a duplicate of the configuration schema.
-// Previewing work as data is useful here: an operator can review destinations before enabling a policy.
-// The sandbox simulates attempts only; it proves no remote reachability, authorization, or delivery.
+// Flow: host -> notification/diagnostics -> policy queries and one shared gateway.
+// Concern = responsibility; Boundary = its implementation through a contract.
+// Protocol = data with agreed meaning; Established fact = what construction or validation proves.
+// Composition level = depth in the call hierarchy, not a folder or required class.
+// Requirement = observable behavior; Invariant = a property at named observation points.
+// Owner = authority preserving an invariant; Publication = one visible, complete state change.
+// Enforcement = the mechanism; Test obligation = a public-boundary check of the guarantee.
+// Policy and Incident are independent inputs; admission does not turn policy into an incident.
+// Preview describes destinations as data; the gateway records simulated attempts only.
 import { NodeRuntime } from "@effect/platform-node";
 import {
   Array as Arr,
@@ -18,10 +21,16 @@ import {
   Ref,
   Result,
   Schema,
+  SchemaIssue,
   Struct,
   Tuple,
 } from "effect";
 
+/*****************************************************************************/
+/* Level 2: Policy admission and pure queries */
+/*****************************************************************************/
+
+// Concern: establish valid destinations and relationships before consumers select their work.
 const ChannelId = Schema.NonEmptyString.check(Schema.isMaxLength(40)).pipe(
   Schema.brand("ChannelId"),
 );
@@ -127,7 +136,8 @@ const boundedRoutes = Schema.makeFilter(({ routes, maxChannelsPerAlert }: Policy
   return issues;
 });
 
-// The contract reads as its invariants; each implementation keeps field-level error paths.
+// Value invariants: unique IDs, known targets, unique targets, and bounded routes hold after admission.
+// Enforcement: named Schema checks reject each invalid relationship with its field-level error path.
 const ValidPolicy = PolicyFields.check(
   uniqueChannelIds,
   knownRouteTargets,
@@ -135,20 +145,24 @@ const ValidPolicy = PolicyFields.check(
   boundedRoutes,
 );
 
-// Schema.Class keeps constructor validation and decoded instance methods on the same contract.
-// Its methods are pure queries over admitted facts; having methods does not imply service ownership.
+// Protocol: RoutingPolicy carries established facts about fields and relationships at construction.
+// Boundary: pure policy queries consume those facts; methods alone do not require a state Owner.
 export class RoutingPolicy extends Schema.Class<RoutingPolicy>("policy-demo/RoutingPolicy")(
   ValidPolicy,
 ) {
   preview(severity: Severity) {
+    // Carry established facts: admission proved known, unique targets and bounded routes.
+    // Selection uses those relationships directly; it does not validate the policy again.
     const ids = this.routes[severity];
 
     return {
       policy: this.name,
       severity,
       // Routes are membership sets; delivery preview order follows channel declaration order.
-      // Admission proved every ID exists, is unique, and fits the limit. Do not repeat those checks.
-      channels: Arr.filter(this.channels, (channel) => ids.includes(channel.id)),
+      // Caller-owned policy must remain valid; retaining services use their own validated copy.
+      channels: Arr.filter(this.channels, (channel) => ids.includes(channel.id)).map((channel) => ({
+        ...channel,
+      })),
     };
   }
 
@@ -166,6 +180,24 @@ export const loadPolicy = Schema.decodeResult(Schema.fromJsonString(RoutingPolic
 
 export const encodePolicy = Schema.encodeResult(Schema.fromJsonString(RoutingPolicy));
 
+// Boundary: capturePolicy establishes an owned snapshot before the Service retains it.
+// Invariant derived from Requirement G-R8: caller writes cannot change the retained policy.
+// Enforcement: copy every retained collection, then validate the copy's relationships.
+// Caller-owned fields may change after admission, so their original validation may be stale.
+// Revalidation establishes an owned snapshot; consumers then reuse its facts without further checks.
+const capturePolicy = (policy: RoutingPolicy) =>
+  RoutingPolicy.makeEffect({
+    name: policy.name,
+    maxChannelsPerAlert: policy.maxChannelsPerAlert,
+    channels: Arr.map(policy.channels, (channel) => ({ ...channel })),
+    routes: Rec.map(policy.routes, (ids) => Arr.map(ids, (id) => id)),
+  });
+
+/*****************************************************************************/
+/* Level 2: Delivery protocols and shared capability */
+/*****************************************************************************/
+
+// Protocols are shared across levels: consumers pass channel IDs and return DeliveryOutcome unchanged.
 // TRUSTED DATA: incidents originate inside the application; Data supplies value constructors.
 // These constructors do not validate unknown input. An HTTP incident endpoint would need Schema.
 export class Incident extends Data.Class<{ severity: Severity; summary: string }> {}
@@ -204,11 +236,10 @@ export class DeliveryGateway extends Context.Service<
     Effect.gen(function* () {
       const accepted = yield* Ref.make(0);
 
-      const record = Effect.fnUntraced(function* (channelId: ChannelId, message: string) {
-        return yield* Ref.modify<number, DeliveryOutcome>(accepted, (count) =>
+      const record = (channelId: ChannelId, message: string) =>
+        Ref.modify<number, DeliveryOutcome>(accepted, (count) =>
           simulateAttempt(count, channelId, message),
         );
-      });
 
       const usage = Ref.get(accepted).pipe(
         Effect.map((count) => ({ accepted: count, remaining: 4 - count })),
@@ -219,6 +250,12 @@ export class DeliveryGateway extends Context.Service<
   );
 }
 
+/*****************************************************************************/
+/* Level 1: Consumer workflows */
+/*****************************************************************************/
+
+// Composition site: each consumer selects work, then calls the same gateway capability.
+// Gateway internals stay hidden; consumer policy and concurrency remain visible here.
 // CONSUMER A: capture stable application policy and gateway at construction.
 // notify only requires IncidentNotifier; gateway wiring stays private. Each incident is an argument.
 export class IncidentNotifier extends Context.Service<
@@ -232,10 +269,11 @@ export class IncidentNotifier extends Context.Service<
       IncidentNotifier,
       Effect.gen(function* () {
         const gateway = yield* DeliveryGateway;
+        const captured = yield* capturePolicy(policy);
 
         const notify = Effect.fn("IncidentNotifier.notify")(function* (incident: Incident) {
           return yield* Effect.forEach(
-            policy.preview(incident.severity).channels,
+            captured.preview(incident.severity).channels,
             (channel) => gateway.record(channel.id, incident.summary),
             { concurrency: 2 },
           );
@@ -252,7 +290,7 @@ export class IncidentNotifier extends Context.Service<
 export class PolicyDiagnostics extends Context.Service<
   PolicyDiagnostics,
   {
-    check: (policy: RoutingPolicy) => Effect.Effect<DeliveryOutcome[]>;
+    check: (policy: RoutingPolicy) => Effect.Effect<DeliveryOutcome[], SchemaIssue.Issue>;
     usage: Effect.Effect<{ accepted: number; remaining: number }>;
   }
 >()("lint-bomb/examples/routing/PolicyDiagnostics") {
@@ -262,8 +300,10 @@ export class PolicyDiagnostics extends Context.Service<
       const gateway = yield* DeliveryGateway;
 
       const check = Effect.fn("PolicyDiagnostics.check")(function* (policy: RoutingPolicy) {
+        const captured = yield* capturePolicy(policy);
+
         return yield* Effect.forEach(
-          policy.channels,
+          captured.channels,
           (channel) => gateway.record(channel.id, "Operator channel check"),
           { concurrency: 2 },
         );
@@ -274,6 +314,11 @@ export class PolicyDiagnostics extends Context.Service<
   );
 }
 
+/*****************************************************************************/
+/* Level 0: Application assembly and host */
+/*****************************************************************************/
+
+// Composition site: choose the gateway implementation and which consumers share its state.
 // LAYER DIAMOND: two independent consumer Layers depend on one identical gateway Layer value.
 //
 // IncidentNotifier.layer(policy) --\
@@ -283,7 +328,7 @@ export class PolicyDiagnostics extends Context.Service<
 // provide hides each implementation dependency; mergeAll exposes both consumer capabilities.
 // Layer memoization shares the identical gateway Layer within this build, including its private Ref.
 // New Layer builds get new state. Layer.fresh(gateway) on one branch would deliberately stop sharing.
-// E and R remain inferred from the supplied gateway: a real adapter can add construction obligations.
+// Policy capture can fail; the supplied gateway retains its own construction errors and requirements.
 export const makeNotificationApp = <E, R>(
   policy: RoutingPolicy,
   gateway: Layer.Layer<DeliveryGateway, E, R>,

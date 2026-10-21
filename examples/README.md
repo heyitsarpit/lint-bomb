@@ -2,9 +2,9 @@
 
 Run `nub run check:demo` for formatting, type-aware lint, type checks, and executable evidence.
 
-**Verdict: ISSUES.** The tested workflows preserve the properties below under their stated conditions.
-Runtime mutation and the lower-level trusted-quote boundary still have open obligations.
-Passing tests do not establish those missing guarantees or eliminate every possible bug.
+**Verdict: scoped checks pass.** Admission is owned by the booking Service, returned receipts and
+previews are detached, and retaining services capture validated policy snapshots.
+Schema values remain caller-owned; the checks do not promise frozen values or exhaustive correctness.
 
 ## Intent and scope
 
@@ -31,6 +31,7 @@ No check claims durable storage, remote delivery, authentication, or distributed
 | B-R6 | Separate ledger builds start with independent empty state and all five seats free.      |
 | B-R7 | Before-start cancellation reserves nothing; cancellation after commit does not undo it. |
 | B-R8 | Each committed seat costs 12,500 cents.                                                 |
+| B-R9 | Caller mutation of a returned receipt cannot alter retained reservation facts.          |
 
 Admission and affordability precede ID comparison. An unaffordable changed request reports
 `BudgetExceeded`; the current demo does not promise conflict precedence over failed preflight.
@@ -38,29 +39,33 @@ B-R7 names the two exercised interruption points; it is not evidence for every i
 
 ### Routing and shared capabilities
 
-| ID   | Intended observable requirement                                                           |
-| ---- | ----------------------------------------------------------------------------------------- |
-| P-R1 | Admit declared channel variants, complete severity routes, and bounded fields.            |
-| P-R2 | Resolve every route target to exactly one declared channel.                               |
-| P-R3 | Apply the default only to a missing limit; reject malformed present values.               |
-| P-R4 | Preview precisely the selected targets in channel declaration order.                      |
-| P-R5 | Preserve policy meaning across wire encoding; summaries expose only summary fields.       |
-| P-R6 | Declared channel IDs are unique, including unused channels.                               |
-| P-R7 | Each severity route names a target at most once.                                          |
-| P-R8 | Admit Webhook destinations only when they use HTTPS.                                      |
-| P-R9 | Reject Webhook destinations with embedded credentials.                                    |
-| G-R1 | One gateway build accepts at most four simulated attempts.                                |
-| G-R2 | Successful attempts receive distinct increasing sequence numbers in that build.           |
-| G-R3 | Both consumers of one shared gateway observe the same quota.                              |
-| G-R4 | Separate builds and explicitly fresh branches have independent gateway state.             |
-| G-R5 | Gateway construction failures remain in the composed application's failure channel.       |
-| G-R6 | Each gateway outcome identifies its originating channel.                                  |
-| G-R7 | Each successful gateway outcome preserves its originating message.                        |
-| S-R1 | A checked setting retains its codec and supplies a valid value to its real consumer.      |
-| S-R2 | The filesystem adapter returns real content or a typed error retaining the foreign cause. |
+| ID    | Intended observable requirement                                                               |
+| ----- | --------------------------------------------------------------------------------------------- |
+| P-R1  | Admit declared channel variants, complete severity routes, and bounded fields.                |
+| P-R2  | Resolve every route target to exactly one declared channel.                                   |
+| P-R3  | Apply the default only to a missing limit; reject malformed present values.                   |
+| P-R4  | Preview precisely the selected targets in channel declaration order.                          |
+| P-R5  | Preserve policy meaning across wire encoding; summaries expose only summary fields.           |
+| P-R6  | Declared channel IDs are unique, including unused channels.                                   |
+| P-R7  | Each severity route names a target at most once.                                              |
+| P-R8  | Admit Webhook destinations only when they use HTTPS.                                          |
+| P-R9  | Reject Webhook destinations with embedded credentials.                                        |
+| P-R10 | A preview returns detached channel definitions.                                               |
+| G-R1  | One gateway build accepts at most four simulated attempts.                                    |
+| G-R2  | Successful attempts receive distinct increasing sequence numbers in that build.               |
+| G-R3  | Both consumers of one shared gateway observe the same quota.                                  |
+| G-R4  | Separate builds and explicitly fresh branches have independent gateway state.                 |
+| G-R5  | Gateway construction failures remain in the composed application's failure channel.           |
+| G-R6  | Each gateway outcome identifies its originating channel.                                      |
+| G-R7  | Each successful gateway outcome preserves its originating message.                            |
+| G-R8  | Retaining services capture their own validated policy; later caller mutation cannot alter it. |
+| G-R9  | Reject a policy invalidated before capture rather than retaining invalid relationships.       |
+| S-R1  | A checked setting retains its codec and supplies a valid value to its real consumer.          |
+| S-R2  | The filesystem adapter returns real content or a typed error retaining the foreign cause.     |
 
-These requirements assume admitted values are used through their readonly TypeScript contracts.
-That assumption is not runtime isolation: see O1–O3 below.
+Schema values belong to callers and are not frozen. Policy queries assume their own input remains valid.
+A Service retaining policy captures and validates a detached copy at entry; subsequent caller writes
+cannot change that private copy. Preview results and booking receipts also detach owned records.
 
 ## Derived invariants
 
@@ -70,18 +75,19 @@ Each row states one independently challengeable property; implementation choices
 
 ### Booking state and identity
 
-| ID   | Property at Observation                                                | Source  | Checks        |
-| ---- | ---------------------------------------------------------------------- | ------- | ------------- |
-| B-I1 | Available seats stay between zero and five.                            | B-R2/R5 | B05, B09      |
-| B-I2 | Available seats plus committed seat quantities equal five.             | B-R2/R5 | B03, B09      |
-| B-I3 | The number of committed IDs never exceeds three.                       | B-R2    | B06, B09      |
-| B-I4 | One committed ID denotes one original reservation.                     | B-R3/R4 | B04, B09, B10 |
-| B-I5 | Each returned committed quantity equals its admitted request quantity. | B-R1/R2 | B03, B09      |
-| B-I6 | A committed price equals 12,500 cents times its seat count.            | B-R8    | B03, B09, B11 |
-| B-I7 | A committed price never exceeds its admitted budget.                   | B-R2    | B01, B10, B11 |
+| ID   | Property at Observation                                                                         | Source  | Checks        |
+| ---- | ----------------------------------------------------------------------------------------------- | ------- | ------------- |
+| B-I1 | Available seats stay between zero and five.                                                     | B-R2/R5 | B05, B09      |
+| B-I2 | Available seats plus committed seat quantities equal five.                                      | B-R2/R5 | B03, B09      |
+| B-I3 | The number of committed IDs never exceeds three.                                                | B-R2    | B06, B09      |
+| B-I4 | One committed ID denotes one original reservation.                                              | B-R3/R4 | B04, B09, B10 |
+| B-I5 | Each returned committed quantity equals its admitted request quantity.                          | B-R1/R2 | B03, B09      |
+| B-I6 | A committed price equals 12,500 cents times its seat count.                                     | B-R8    | B03, B09, B11 |
+| B-I7 | A committed price never exceeds its admitted budget.                                            | B-R2    | B01, B10, B11 |
+| B-I8 | Retained receipt facts remain the original committed facts despite writes to returned receipts. | B-R9    | B12           |
 
-B-I2/I4/I5 concern committed facts, not merely counters. Returned-object aliasing leaves their
-unconditional runtime preservation unresolved under O1. `reserve` also has the precondition in O3.
+B-I2/I4/I5 concern committed facts, not merely counters. B12 exercises caller mutation. B13 enters
+through the public Service directly; no public quote-taking reservation port remains.
 
 ### Routing value relationships
 
@@ -103,7 +109,8 @@ These predicates hold after successful admission or construction, before caller 
 | P-I12 | The policy name contains one to eighty characters.            | P-R1   | P06      |
 | P-I13 | A channel ID contains one to forty characters.                | P-R1   | P06      |
 
-O2 blocks extending these admission facts into an unconditional runtime lifetime guarantee.
+These are admission facts for caller-owned values. A captured Service policy retains them for its
+lifetime; G06 checks mutation isolation and G07 checks validation before retention.
 
 ### Gateway state and correspondence
 
@@ -120,24 +127,29 @@ O2 blocks extending these admission facts into an unconditional runtime lifetime
 
 These are postconditions and lifetime checks, not additional state invariants.
 
-| Obligation                                         | Public observation                                               | Checks        |
-| -------------------------------------------------- | ---------------------------------------------------------------- | ------------- |
-| Rejection preserves state                          | Availability and all prior receipts still match committed facts. | B01, B09, B10 |
-| Replay performs no additional debit                | The original receipt and availability remain unchanged.          | B03, B06, B09 |
-| Competing admissions remain consistent             | At most the available seats are consumed.                        | B05           |
-| Inclusive admission limits                         | Exact budget and final-seat requests succeed.                    | B11           |
-| New builds isolate state                           | Both independent runs start with their full allowance.           | B08, G02      |
-| Explicit freshness isolates a branch               | One consumer's spend does not affect the fresh consumer.         | G03           |
-| Boundary cancellation preserves its stated outcome | Observe before-start and after-commit behavior.                  | B02, B07      |
-| Quota rejection consumes nothing                   | Usage remains four accepted and zero remaining.                  | G05           |
-| Defaults do not hide invalid present data          | Omission succeeds; null, zero, and fractions reject.             | P01, P02      |
-| No route target silently disappears                | Preview targets match independent expected definitions.          | P01, P04      |
-| Serialization preserves meaning                    | Reloaded routing previews and receipt facts match.               | B03, P07      |
-| Summaries do not expose destinations               | Decoded summary has exactly name and configured limit.           | P07           |
-| Constructors enforce relationships                 | Invalid route/limit combinations reject.                         | P08           |
-| Construction failures remain typed                 | The composed application reports GatewayUnavailable.             | G04           |
-| Checked settings cross actual boundaries           | Setting → codec → real Counter service → observation.            | S01           |
-| Foreign failures retain evidence                   | Real file read and missing-file failure carry original cause.    | S02           |
+| Obligation                                         | Public observation                                                               | Checks        |
+| -------------------------------------------------- | -------------------------------------------------------------------------------- | ------------- |
+| Rejection preserves state                          | Availability and all prior receipts still match committed facts.                 | B01, B09, B10 |
+| Replay performs no additional debit                | The original receipt and availability remain unchanged.                          | B03, B06, B09 |
+| Competing admissions remain consistent             | At most the available seats are consumed.                                        | B05           |
+| Inclusive admission limits                         | Exact budget and final-seat requests succeed.                                    | B11           |
+| New builds isolate state                           | Both independent runs start with their full allowance.                           | B08, G02      |
+| Explicit freshness isolates a branch               | One consumer's spend does not affect the fresh consumer.                         | G03           |
+| Boundary cancellation preserves its stated outcome | Observe before-start and after-commit behavior.                                  | B02, B07      |
+| Quota rejection consumes nothing                   | Usage remains four accepted and zero remaining.                                  | G05           |
+| Defaults do not hide invalid present data          | Omission succeeds; null, zero, and fractions reject.                             | P01, P02      |
+| No route target silently disappears                | Preview targets match independent expected definitions.                          | P01, P04      |
+| Serialization preserves meaning                    | Reloaded routing previews and receipt facts match.                               | B03, P07      |
+| Summaries do not expose destinations               | Decoded summary has exactly name and configured limit.                           | P07           |
+| Constructors enforce relationships                 | Invalid route/limit combinations reject.                                         | P08           |
+| Construction failures remain typed                 | The composed application reports GatewayUnavailable.                             | G04           |
+| Checked settings cross actual boundaries           | Setting → codec → real Counter service → observation.                            | S01           |
+| Foreign failures retain evidence                   | Real file read and missing-file failure carry original cause.                    | S02           |
+| Receipt isolation                                  | Changes to returned receipts do not alter replay or availability.                | B12           |
+| Service admission                                  | Direct Service calls validate before committing reservations.                    | B13           |
+| Preview isolation                                  | Changing a preview destination does not change subsequent previews.              | P09           |
+| Captured policy isolation                          | Changes to caller-owned channels/routes do not change the notifier.              | G06           |
+| Validation at capture                              | Invalid policy rejects at construction or operation entry before quota spending. | G07, G08      |
 
 ## How the tests apply testing-policy
 
@@ -154,27 +166,13 @@ No test calls private pricing, reservation transitions, or quota transitions.
 G01's construction counter observes the real Layer and does not replace the shared gateway.
 Generated runs support the specified properties; they are not exhaustive proofs of all executions.
 
-## Open boundary obligations
+## Repaired boundaries and evidence limits
 
-1. **O1: receipt isolation.** A returned receipt aliases the ledger's retained object.
-   JavaScript mutation of that object changes later replay without changing seat counters.
-   Readonly types prevent ordinary typed assignment; they do not protect this runtime boundary.
-   An unconditional isolation guarantee needs a chosen representation/copy policy and regression check.
-2. **O2: policy lifetime.** Channels and routes remain exposed through readonly fields and previews.
-   Runtime mutation can invalidate admitted relationships or silently remove a target from preview.
-   The tests require preserved meaning, not object identity. Stable capture under mutation remains open.
-3. **O3: trusted quote authority.** `BookingLedger.reserve` accepts a structurally constructible quote.
-   It assumes the quote came from admission and pricing; Data construction does not prove that fact.
-   Calling it with a fabricated quote can violate capacity or pricing guarantees.
-   Decide whether this is an explicitly trusted internal port or an independently defended public port.
-4. **O4: interruption coverage.** The tests do not interrupt inside parsing or at the publication boundary.
-   State transitions contain no suspension point, but that argument is not a timing experiment.
-   The examples make no remote rollback or distributed cancellation guarantee.
-5. **O5: runtime limits.** Payload byte limits, remote delivery, durable retries, authentication,
-   cleanup-failure recovery, and scheduler-wide liveness are outside these examples' demonstrated scope.
-
-O1–O3 require explicit boundary decisions before claiming unconditional correctness for arbitrary callers.
-The review intentionally leaves these findings visible instead of treating more passing tests as closure.
+- **O1 resolved:** fresh flat receipt records cross the boundary on commit and replay; retained facts stay private (B12).
+- **O2 resolved at retention boundaries:** previews detach channel records, and services copy/validate policy before retaining it (P09, G06, G07). Direct mutation can still invalidate a caller's own Schema value; no runtime freezing is promised.
+- **O3 resolved:** `BookingLedger.book(json)` owns admission, pricing, and reservation. Quotes remain private; direct callers cannot bypass admission through the former `reserve(quote)` port (B13).
+- **O4 remains:** cancellation checks cover before-start and after-commit observations, not every instruction boundary. The atomic transition has no suspension point; the tests make no remote rollback claim.
+- **O5 remains:** payload byte limits, remote delivery, durable recovery, authentication, and cleanup-failure recovery remain outside these examples.
 
 ## Parcel tracking: time-policy boundary
 
@@ -255,7 +253,8 @@ These examples use explicit Service contracts and `Service.of` implementations, 
 Effect AI docs. Our naming convention uses `.layer` for both default and named alternative
 implementations. `AnnouncementMemory` and `AnnouncementFile` supply the same `AnnouncementSource`.
 Construction uses explicit Service names rather than `this`; dependency requirements remain in Layer types.
-Reusable operation bodies use `Effect.fn` at trace boundaries or `Effect.fnUntraced` internally.
+Use `Effect.fn` at trace boundaries and `Effect.fnUntraced` for reusable generators.
+A function returning one existing Effect primitive does not need a generator wrapper.
 No extra `make` indirection is required.
 
 S03 checks that `CounterAndSettings` exposes the same configuration captured by Counter.

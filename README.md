@@ -63,3 +63,4 @@ nub run build
 
 `nub run check` typechecks the entrypoint, runs the rule suite and source CLI test, then installs the
 packed tarball in an isolated consumer and verifies diagnostics and autofix.
+The check also runs example formatting, lint/type checks, and behavior tests.
