@@ -1,6 +1,8 @@
 import { defineRule } from "@oxlint/plugins";
 
-import type { ESTree, Scope, SourceCode, Variable } from "@oxlint/plugins";
+import { resolveVariable } from "../../shared/scope.ts";
+
+import type { ESTree, SourceCode } from "@oxlint/plugins";
 
 import { isImportedFromEffect } from "../../shared/effect/effect-import.ts";
 
@@ -33,16 +35,6 @@ function isServiceConstructorType(
     serviceType.typeArguments !== null
   ) return false;
   return isEffectServiceIdentifier(sourceCode, serviceType.exprName);
-}
-
-function resolveVariable(sourceCode: SourceCode, identifier: ESTree.IdentifierReference): Variable | null {
-  let scope: Scope | null = sourceCode.getScope(identifier);
-  while (scope !== null) {
-    const variable = scope.set.get(identifier.name);
-    if (variable !== undefined) return variable;
-    scope = scope.upper;
-  }
-  return null;
 }
 
 function isEffectServiceClass(sourceCode: SourceCode, node: ESTree.Node): boolean {

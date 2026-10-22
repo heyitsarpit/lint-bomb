@@ -1,6 +1,8 @@
 import { defineRule } from "@oxlint/plugins";
 
-import type { ESTree, Scope, SourceCode, Variable } from "@oxlint/plugins";
+import { resolveVariable } from "../../shared/scope.ts";
+
+import type { ESTree, SourceCode } from "@oxlint/plugins";
 
 import { isImportedFromEffect } from "../../shared/effect/effect-import.ts";
 import { isExplicitUnsafeMethod, memberName, unwrapExpression } from "../../shared/effect/effect-call.ts";
@@ -79,16 +81,6 @@ function isLazyEffectCallback(sourceCode: SourceCode, node: FunctionNode): boole
 	return callee.type === "MemberExpression" &&
 		isImportedFromEffect(sourceCode, callee.object, new Set(["Effect"])) &&
 		memberName(callee) !== null;
-}
-
-function resolveVariable(sourceCode: SourceCode, identifier: ESTree.IdentifierReference): Variable | null {
-	let scope: Scope | null = sourceCode.getScope(identifier);
-	while (scope !== null) {
-		const variable = scope.set.get(identifier.name);
-		if (variable !== undefined) return variable;
-		scope = scope.upper;
-	}
-	return null;
 }
 
 function rootIdentifier(expression: ESTree.Expression): ESTree.IdentifierReference | null {

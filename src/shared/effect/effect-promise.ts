@@ -1,4 +1,6 @@
-import type { ESTree, Scope, SourceCode, Variable } from "@oxlint/plugins";
+import type { ESTree, SourceCode, Variable } from "@oxlint/plugins";
+
+import { resolveVariable } from "../scope.ts";
 
 import { isImportedFromEffect } from "./effect-import.ts";
 
@@ -10,16 +12,6 @@ export interface EffectPromiseCall {
 	readonly method: EffectPromiseMethod;
 	readonly wrapper: EffectPromiseWrapper;
 	readonly argument: ESTree.Expression | ESTree.SpreadElement | undefined;
-}
-
-function resolveVariable(sourceCode: SourceCode, identifier: ESTree.IdentifierReference): Variable | null {
-	let scope: Scope | null = sourceCode.getScope(identifier);
-	while (scope !== null) {
-		const variable = scope.set.get(identifier.name);
-		if (variable !== undefined) return variable;
-		scope = scope.upper;
-	}
-	return null;
 }
 
 function variableInitializer(variable: Variable): ESTree.Expression | null {

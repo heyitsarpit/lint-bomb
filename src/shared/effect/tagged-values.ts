@@ -1,4 +1,6 @@
-import type { ESTree, Scope, SourceCode, Variable } from "@oxlint/plugins";
+import type { ESTree, SourceCode, Variable } from "@oxlint/plugins";
+
+import { resolveVariable } from "../scope.ts";
 
 const equalityOperators = new Set(["==", "===", "!=", "!=="]);
 const broadEffectCatchMethods = new Set(["catch", "catchAll", "catchIf"]);
@@ -129,16 +131,6 @@ function isEffectTagFactoryCall(sourceCode: SourceCode, node: ESTree.CallExpress
 	return [...effectTagFactories].some(([namespace, methods]) =>
 		[...methods].some((method) => isNamedEffectFactory(sourceCode, callee, namespace, method)),
 	);
-}
-
-function resolveVariable(sourceCode: SourceCode, identifier: IdentifierNode): Variable | null {
-	let scope: Scope | null = sourceCode.getScope(identifier);
-	while (scope !== null) {
-		const variable = scope.set.get(identifier.name);
-		if (variable !== undefined) return variable;
-		scope = scope.upper;
-	}
-	return null;
 }
 
 function variableInitializer(variable: Variable): ESTree.Expression | null {
