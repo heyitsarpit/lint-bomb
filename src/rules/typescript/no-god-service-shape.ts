@@ -20,11 +20,6 @@ function isServiceLikeName(name: string): boolean {
 	return /(?:Service|Repository|Dependencies|Deps|Port|Client)$/u.test(name);
 }
 
-function isPackageSource(filename: string): boolean {
-	const normalized = filename.replaceAll("\\", "/");
-	return /\/packages\/[^/]+\/src\//u.test(normalized);
-}
-
 /** Warn when a capability contract has grown into a dependency bag. */
 export const noGodServiceShapeRule = defineRule({
 	meta: {
@@ -88,7 +83,7 @@ export const noGodServiceShapeRule = defineRule({
 		return {
 			Program() {
 				threshold = optionThreshold(context.options?.[0]);
-				inProductionSource = isPackageSource(context.filename) && !isTestSupportFile(context.filename);
+				inProductionSource = !isTestSupportFile(context.filename);
 			},
 			TSInterfaceDeclaration(node: ESTree.TSInterfaceDeclaration) {
 				if (!node.declare) declarations.set(node.id.name, node);

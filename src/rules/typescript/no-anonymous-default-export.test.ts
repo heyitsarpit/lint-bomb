@@ -39,3 +39,8 @@ tester.run("no-anonymous-default-export", noAnonymousDefaultExportRule, {
 		},
 	],
 });
+
+tester.run("no-anonymous-default-export-portable-default", noAnonymousDefaultExportRule, {
+ valid: [],
+ invalid: [{ code: "export default () => 1;", filename: "/application/src/runtime/service.ts", errors: [{ messageId: "anonymousDefault" }] }],
+});

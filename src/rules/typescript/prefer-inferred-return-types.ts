@@ -2,8 +2,6 @@ import { defineRule } from "@oxlint/plugins";
 
 import type { ESTree, SourceCode } from "@oxlint/plugins";
 
-import { normalizedFilename } from "../../shared/file-scope.ts";
-
 function hasReturnTypeReason(sourceCode: SourceCode, node: ESTree.Node) {
   let current = node;
   const text = sourceCode.getText();
@@ -41,7 +39,6 @@ export const preferInferredReturnTypesRule = defineRule({
   },
   createOnce(context) {
     const check = (node: ESTree.ArrowFunctionExpression | ESTree.Function) => {
-      if (!/(?:^|\/)packages\/flow-state-rewrite\/(?:src|test)\//u.test(normalizedFilename(context.filename))) return;
       if (node.body === null || node.returnType === null || node.returnType === undefined) return;
       if (!hasReturnTypeReason(context.sourceCode, node)) context.report({ node: node.returnType, messageId: "infer" });
     };

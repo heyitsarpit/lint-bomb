@@ -14,9 +14,10 @@ tester.run("prefer-inferred-return-types", preferInferredReturnTypesRule, {
     { code: "class Reader {\n// RETURN_TYPE: Defines the narrowing contract.\nread(value: unknown): value is string { return typeof value === 'string'; }\n}", filename: returnTypeFilename },
     { code: "class Reader {\n/* RETURN_TYPE: Preserves the public callback contract. */\nread = (): string => 'value';\n}", filename: returnTypeFilename },
     { code: "// RETURN_TYPE: Keeps the getter public type stable.\nfunction read(): string { return 'value'; }", filename: "C:\\project\\packages\\flow-state-rewrite\\src\\example.ts" },
-    { code: "function read(): string { return 'value'; }", filename: "/project/packages/flow-state/src/example.ts" },
   ],
   invalid: [
+    { code: "function read(): string { return 'value'; }", filename: "/project/packages/flow-state/src/example.ts", errors: [{ messageId: "infer" }] },
+
     { code: "const value = (): number => 1;", filename: "/project/packages/flow-state-rewrite/test/static/medium.ts", errors: [{ messageId: "infer" }] },
     ...[
       "const size = (text: string): number => text.length;",

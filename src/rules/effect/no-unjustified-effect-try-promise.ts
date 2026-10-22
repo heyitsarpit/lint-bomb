@@ -2,7 +2,6 @@ import { defineRule } from "@oxlint/plugins";
 
 import type { ESTree, SourceCode } from "@oxlint/plugins";
 
-import { normalizedFilename } from "../../shared/file-scope.ts";
 import { getEffectPromiseCall } from "../../shared/effect/effect-promise.ts";
 
 const commentOwnerKinds = new Set([
@@ -98,17 +97,13 @@ function hasAdjacentWaiver(sourceCode: SourceCode, node: ESTree.CallExpression):
 	}
 }
 
-function isFlowRewriteSource(filename: string): boolean {
-	return normalizedFilename(filename).includes("/packages/flow-state-rewrite/src/");
-}
-
 /** Require explicit architectural justification for unavoidable Promise interop. */
 export const noUnjustifiedEffectTryPromiseRule = defineRule({
 	meta: {
 		type: "problem",
 		docs: {
 			description:
-				"Require an adjacent justification before object-form Effect.tryPromise in Flow State rewrite source.",
+				"Require an adjacent justification before object-form Effect.tryPromise in selected source.",
 		},
 		messages: {
 			unjustified:
@@ -120,7 +115,6 @@ export const noUnjustifiedEffectTryPromiseRule = defineRule({
 	createOnce(context) {
 		return {
 			CallExpression(node: ESTree.CallExpression) {
-				if (!isFlowRewriteSource(context.filename)) return;
 				const call = getEffectPromiseCall(context.sourceCode, node);
 				if (call?.method !== "tryPromise") return;
 				if (!isObjectForm(call.argument)) {

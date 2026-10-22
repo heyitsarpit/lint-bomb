@@ -6,11 +6,6 @@ import { isTestSupportFile } from "../../shared/file-scope.ts";
 
 const defaultNames = new Set(["common", "generic", "helper", "helpers", "manager", "managers", "misc", "util", "utils"]);
 
-function isPackageSource(filename: string): boolean {
-	const normalized = filename.replaceAll("\\", "/");
-	return /\/packages\/[^/]+\/src\//u.test(normalized);
-}
-
 function basename(filename: string): string {
 	return filename.replaceAll("\\", "/").split("/").at(-1)?.replace(/\.[^.]+$/u, "") ?? "";
 }
@@ -40,7 +35,7 @@ export const noGenericUtilityModuleRule = defineRule({
 	createOnce(context) {
 		return {
 			Program(node: ESTree.Program) {
-				if (!isPackageSource(context.filename) || isTestSupportFile(context.filename)) return;
+				if (isTestSupportFile(context.filename)) return;
 				const name = basename(context.filename);
 				const option = context.options?.[0];
 				const configuredNames =

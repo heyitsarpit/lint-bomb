@@ -13,7 +13,6 @@ function isLintTarget(filename: string): boolean {
 	const normalized = filename.replaceAll("\\", "/");
 	return (
 		!normalized.endsWith(".d.ts") &&
-		 /\/packages\/[^/]+\/src\//u.test(normalized) &&
 		(!isTestSupportFile(filename) || isTestFile(filename))
 	);
 }

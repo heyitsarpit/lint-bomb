@@ -26,8 +26,8 @@ tester.run("no-unjustified-effect-try-promise", noUnjustifiedEffectTryPromiseRul
 			filename: "/project/packages/flow-state-rewrite/src/adapter.ts",
 		},
 		{
-			code: 'import { Effect } from "effect"; Effect.tryPromise({ try: work, catch: mapError });',
-			filename: "/project/packages/flow-state/src/adapter.ts",
+			code: 'import { Effect } from "effect";\n// FLOW_STATE_ALLOW_EFFECT_TRY_PROMISE: foreign client returns Promise.\nconst result = Effect.tryPromise({ try: work, catch: mapError });',
+			filename: "/project/src/adapter.ts",
 		},
 		{
 			code: 'const Effect = { tryPromise: (value) => value }; Effect.tryPromise({ try: work, catch: mapError });',
@@ -127,8 +127,8 @@ tester.run("no-unjustified-effect-try-promise-regression", noUnjustifiedEffectTr
 			filename: "/project/packages/flow-state-rewrite/src/client.ts",
 		},
 		{
-			code: 'import { Effect } from "effect"; Effect.tryPromise({ try: work, catch: String });',
-			filename: "/project/packages/flow-state/src/client.ts",
+			code: 'import { Effect } from "effect";\n// FLOW_STATE_ALLOW_EFFECT_TRY_PROMISE: vendor adapter.\nconst value = Effect.tryPromise({ try: work, catch: String });',
+			filename: "/project/src/client.ts",
 		},
 		{
 			code: 'const Effect = { tryPromise: (value: unknown) => value }; Effect.tryPromise({ try: work, catch: String });',
@@ -162,4 +162,9 @@ tester.run("no-unjustified-effect-try-promise-regression", noUnjustifiedEffectTr
 			errors: [{ messageId: "invalid" }],
 		},
 	],
+});
+
+tester.run("no-unjustified-effect-try-promise-portable-default", noUnjustifiedEffectTryPromiseRule, {
+ valid: [],
+ invalid: [{ code: "import { Effect } from \"effect\"; Effect.tryPromise({ try: work, catch: String });", filename: "/application/src/runtime/service.ts", errors: [{ messageId: "unjustified" }] }],
 });
