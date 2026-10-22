@@ -24,13 +24,14 @@ const cleanCases = [
     name: "clean-imports.ts",
     source: 'import { a } from "a";\nimport { b } from "b";\n\nexport const c = a + b;\n',
   },
+  { name: "clean-binding-group.ts", source: "export const a = 1;\nexport const b = 2;\n" },
   { name: "clean-single.ts", source: "function f() { return 1; }\n" },
 ];
 const violatingCases = [
   {
     name: "violating-declarations.ts",
-    source: "export const a = 1;\nexport const b = 2;\n",
-    fixed: "export const a = 1;\n\nexport const b = 2;\n",
+    source: "export const a = 1;\n/** B docs. */\nexport const b = 2;\n",
+    fixed: "export const a = 1;\n\n/** B docs. */\nexport const b = 2;\n",
   },
   {
     name: "violating-return.ts",
