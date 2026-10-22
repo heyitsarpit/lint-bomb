@@ -2,6 +2,12 @@ import { defineRule } from "@oxlint/plugins";
 
 import type { ESTree } from "@oxlint/plugins";
 
+import { configuredPath, isPathWithin } from "../../shared/module-path.ts";
+
+type RuleOptions = [{ modelRoots?: string[]; modelFiles?: string[]; excludedFiles?: string[] }];
+
+const defaultOptions: RuleOptions = [{}];
+
 type TypeNode = ESTree.Node & { type: string };
 
 function aliasName(node: ESTree.TSTypeAliasDeclaration): string {
@@ -14,24 +20,76 @@ function referencedAliasName(node: TypeNode): string | null {
 	return typeName?.type === "Identifier" ? (typeName as TypeNode & { name: string }).name : null;
 }
 
+function hasTypeArguments(node: TypeNode): boolean {
+	if (node.type !== "TSTypeReference") return false;
+	return ((node as ESTree.TSTypeReference).typeArguments?.params.length ?? 0) > 0;
+}
+
+function hasTypeParameters(node: ESTree.TSTypeAliasDeclaration): boolean {
+	return (node.typeParameters?.params.length ?? 0) > 0;
+}
+
+function bindingName(node: TypeNode): string | null {
+	const id = (node as TypeNode & { id?: TypeNode }).id;
+	return id?.type === "Identifier" ? (id as TypeNode & { name: string }).name : null;
+}
+
+function declaresTypeName(node: TypeNode, name: string): boolean {
+	if (node.type === "ImportDeclaration") {
+		const specifiers = (node as TypeNode & { specifiers?: Array<{ local?: TypeNode }> }).specifiers ?? [];
+		return specifiers.some(
+			({ local }) => local?.type === "Identifier" && (local as TypeNode & { name: string }).name === name,
+		);
+	}
+	if (
+		node.type === "TSTypeAliasDeclaration" ||
+		node.type === "TSInterfaceDeclaration" ||
+		node.type === "ClassDeclaration" ||
+		node.type === "TSEnumDeclaration" ||
+		node.type === "TSModuleDeclaration" ||
+		node.type === "TSImportEqualsDeclaration"
+	) {
+		return bindingName(node) === name;
+	}
+	return false;
+}
+
+function declaresTopLevelTypeName(statements: readonly TypeNode[], name: string): boolean {
+	return statements.some((statement) => {
+		if (statement.type === "ExportNamedDeclaration") {
+			const declaration = (statement as TypeNode & { declaration?: TypeNode | null }).declaration;
+			return declaration !== undefined && declaration !== null && declaresTypeName(declaration, name);
+		}
+		if (statement.type === "ExportDefaultDeclaration") {
+			const declaration = (statement as TypeNode & { declaration: TypeNode }).declaration;
+			return declaresTypeName(declaration, name);
+		}
+		return declaresTypeName(statement, name);
+	});
+}
+
 function unionMembers(
 	node: TypeNode,
 	aliases: ReadonlyMap<string, ESTree.TSTypeAliasDeclaration>,
 	seen: Set<string>,
+	ignoreGenericAliases: boolean,
 ): TypeNode[] | null {
+	if (ignoreGenericAliases && hasTypeArguments(node)) return null;
 	if (node.type === "TSUnionType") return (node as TypeNode & { types: TypeNode[] }).types;
 	const reference = referencedAliasName(node);
 	if (reference === null || seen.has(reference)) return null;
 	const alias = aliases.get(reference);
-	if (alias === undefined) return null;
+	if (alias === undefined || ignoreGenericAliases && hasTypeParameters(alias)) return null;
 	seen.add(reference);
-	return unionMembers(alias.typeAnnotation as TypeNode, aliases, seen);
+	return unionMembers(alias.typeAnnotation as TypeNode, aliases, seen, ignoreGenericAliases);
 }
 
 function typeLiteralMembers(
 	node: TypeNode,
 	aliases: ReadonlyMap<string, ESTree.TSTypeAliasDeclaration>,
 	seen: Set<string>,
+	ignoreGenericAliases: boolean,
+	allowBuiltinReadonly: boolean,
 ): TypeNode[] | null {
 	if (node.type === "TSTypeLiteral") {
 		return (node as TypeNode & { members: TypeNode[] }).members;
@@ -39,24 +97,45 @@ function typeLiteralMembers(
 	if (node.type === "TSIntersectionType") {
 		const combined: TypeNode[] = [];
 		for (const member of (node as TypeNode & { types: TypeNode[] }).types) {
-			const resolved = typeLiteralMembers(member, aliases, new Set(seen));
+			const resolved = typeLiteralMembers(
+				member,
+				aliases,
+				new Set(seen),
+				ignoreGenericAliases,
+				allowBuiltinReadonly,
+			);
 			if (resolved === null) return null;
 			combined.push(...resolved);
 		}
 		return combined;
 	}
-	if (node.type === "TSTypeReference" && referencedAliasName(node) === "Readonly") {
+	const isBuiltinReadonly =
+		allowBuiltinReadonly && node.type === "TSTypeReference" && referencedAliasName(node) === "Readonly";
+	if (ignoreGenericAliases && hasTypeArguments(node) && !isBuiltinReadonly) return null;
+	if (isBuiltinReadonly) {
 		const wrapped = (node as ESTree.TSTypeReference).typeArguments?.params[0];
 		return wrapped === undefined
 			? null
-			: typeLiteralMembers(wrapped as TypeNode, aliases, new Set(seen));
+			: typeLiteralMembers(
+					wrapped as TypeNode,
+					aliases,
+					new Set(seen),
+					ignoreGenericAliases,
+					allowBuiltinReadonly,
+				);
 	}
 	const reference = referencedAliasName(node);
 	if (reference === null || seen.has(reference)) return null;
 	const alias = aliases.get(reference);
-	if (alias === undefined) return null;
+	if (alias === undefined || ignoreGenericAliases && hasTypeParameters(alias)) return null;
 	seen.add(reference);
-	return typeLiteralMembers(alias.typeAnnotation as TypeNode, aliases, seen);
+	return typeLiteralMembers(
+		alias.typeAnnotation as TypeNode,
+		aliases,
+		seen,
+		ignoreGenericAliases,
+		allowBuiltinReadonly,
+	);
 }
 
 function propertyName(node: TypeNode): string | null {
@@ -116,18 +195,40 @@ function tagLiterals(members: readonly TypeNode[]): string[] | null {
 function taggedVariants(
 	node: ESTree.TSTypeAliasDeclaration,
 	aliases: ReadonlyMap<string, ESTree.TSTypeAliasDeclaration>,
+	ignoreGenericAliases = false,
+	allowBuiltinReadonly = true,
 ): Array<{ tag: string; members: TypeNode[] }> | null {
-	const members = unionMembers(node.typeAnnotation as TypeNode, aliases, new Set([aliasName(node)]));
+	if (ignoreGenericAliases && hasTypeParameters(node)) return null;
+	const members = unionMembers(
+		node.typeAnnotation as TypeNode,
+		aliases,
+		new Set([aliasName(node)]),
+		ignoreGenericAliases,
+	);
 	if (members === null) return null;
 	const variants: Array<{ tag: string; members: TypeNode[] }> = [];
 	for (const member of members) {
-		const fields = typeLiteralMembers(member, aliases, new Set([aliasName(node)]));
+		const fields = typeLiteralMembers(
+			member,
+			aliases,
+			new Set([aliasName(node)]),
+			ignoreGenericAliases,
+			allowBuiltinReadonly,
+		);
 		if (fields === null) return null;
 		const tags = tagLiterals(fields);
 		if (tags === null) return null;
 		for (const tag of tags) variants.push({ tag, members: fields });
 	}
 	return variants;
+}
+
+function isDirectLiteralUnion(node: ESTree.TSTypeAliasDeclaration): boolean {
+	const annotation = node.typeAnnotation as TypeNode;
+	return (
+		annotation.type === "TSUnionType" &&
+		(annotation as TypeNode & { types: TypeNode[] }).types.every((member) => member.type === "TSTypeLiteral")
+	);
 }
 
 function isResultLike(variants: readonly { tag: string; members: TypeNode[] }[]): boolean {
@@ -153,6 +254,20 @@ function isTopLevelAlias(node: ESTree.TSTypeAliasDeclaration): boolean {
 	);
 }
 
+function isConfiguredModelFile(
+	filename: string,
+	options: RuleOptions[0] | undefined,
+	cwd: string,
+): boolean {
+	const modelRoots = options?.modelRoots ?? [];
+	const modelFiles = options?.modelFiles ?? [];
+	const excludedFiles = options?.excludedFiles ?? [];
+	const matchesFile = (file: string) => configuredPath(filename, cwd) === configuredPath(file, cwd);
+	const included =
+		modelFiles.some(matchesFile) || modelRoots.some((root) => isPathWithin(filename, root, cwd));
+	return included && !excludedFiles.some(matchesFile);
+}
+
 /** Prefer native Effect data types for explicitly audited hand-written tagged aliases. */
 export const preferEffectNativeTaggedTypesRule = defineRule({
 	meta: {
@@ -165,15 +280,36 @@ export const preferEffectNativeTaggedTypesRule = defineRule({
 			result:
 				"`{{name}}` hand-writes a two-way success/failure outcome. Use Effect `Result.Result<Success, Failure>` directly.",
 			taggedEnum:
-				"`{{name}}` hand-writes a multi-state tagged object union. Define it with Effect `Data.TaggedEnum` and construct variants through `Data.taggedEnum`.",
+				"`{{name}}` uses a handwritten closed tagged union. Define it with `Data.TaggedEnum` and construct variants with `Data.taggedEnum` to follow the project's model convention.",
 		},
-		schema: [],
+		schema: [
+			{
+				type: "object",
+				properties: {
+					modelRoots: { type: "array", items: { type: "string", minLength: 1 } },
+					modelFiles: { type: "array", items: { type: "string", minLength: 1 } },
+					excludedFiles: { type: "array", items: { type: "string", minLength: 1 } },
+				},
+				additionalProperties: false,
+			},
+		],
+		defaultOptions: defaultOptions,
 	},
 	createOnce(context) {
 		const aliases = new Map<string, ESTree.TSTypeAliasDeclaration>();
+		let configuredModelFile = false;
+		let allowBuiltinReadonly = true;
 		return {
 			Program() {
 				aliases.clear();
+				configuredModelFile = isConfiguredModelFile(
+					context.filename,
+					context.options?.[0] as RuleOptions[0] | undefined,
+					context.cwd,
+				);
+				allowBuiltinReadonly =
+					!configuredModelFile ||
+					!declaresTopLevelTypeName(context.sourceCode.ast.body as TypeNode[], "Readonly");
 			},
 			TSTypeAliasDeclaration(node: ESTree.TSTypeAliasDeclaration) {
 				if (!isTopLevelAlias(node)) return;
@@ -182,22 +318,41 @@ export const preferEffectNativeTaggedTypesRule = defineRule({
 			"Program:exit"() {
 				const wrappedAliases = new Set<string>();
 				for (const alias of aliases.values()) {
+					// A generic parameter can shadow a top-level alias with the same name.
+					if (configuredModelFile && hasTypeParameters(alias)) continue;
 					const reference = referencedAliasName(alias.typeAnnotation as TypeNode);
 					if (reference !== null) wrappedAliases.add(reference);
 				}
 				for (const alias of aliases.values()) {
+					if (configuredModelFile && hasTypeParameters(alias)) {
+						if (isDirectLiteralUnion(alias)) {
+							const variants = taggedVariants(alias, aliases);
+						if (variants !== null && isResultLike(variants)) {
+							context.report({ node: alias, messageId: "result", data: { name: aliasName(alias) } });
+						}
+						}
+						continue;
+					}
 					if (wrappedAliases.has(aliasName(alias))) continue;
-					if (isSemanticProjectionAlias(aliasName(alias))) continue;
-					const variants = taggedVariants(alias, aliases);
+					if (!configuredModelFile && isSemanticProjectionAlias(aliasName(alias))) continue;
+					const variants = taggedVariants(
+						alias,
+						aliases,
+						configuredModelFile,
+						allowBuiltinReadonly,
+					);
 					if (variants === null) continue;
 					if (isCauseReasonProjection(aliasName(alias), variants)) continue;
 					if (isCompleteEffectOutcome(variants)) continue;
 					if (isResultLike(variants)) {
 						context.report({ node: alias, messageId: "result", data: { name: aliasName(alias) } });
+						continue;
 					}
+					const minimumDistinctTags = configuredModelFile ? 2 : 3;
+					const distinctTags = new Set(variants.map(({ tag }) => tag));
 					if (
-						variants.length >= 3 &&
-						new Set(variants.map(({ tag }) => tag)).size === variants.length
+						distinctTags.size >= minimumDistinctTags &&
+						distinctTags.size === variants.length
 					) {
 						context.report({ node: alias, messageId: "taggedEnum", data: { name: aliasName(alias) } });
 					}
