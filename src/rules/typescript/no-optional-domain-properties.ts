@@ -7,12 +7,6 @@ import { isPathWithin } from "../../shared/module-path.ts";
 type RuleOptions = [{ sourceRoots?: string[] }];
 type TypeSubstitutions = ReadonlyMap<string, ESTree.TSType>;
 
-const defaultSourceRoots = [
-	"packages/flow-state/src/core/api",
-	"packages/flow-state/src/vnext",
-	"packages/flow-state-rewrite/src",
-] as const;
-
 type PropertyNode = ESTree.TSPropertySignature | ESTree.PropertyDefinition | ESTree.AccessorProperty;
 
 function unwrapType(type: ESTree.TSType): ESTree.TSType {
@@ -130,7 +124,7 @@ export const noOptionalDomainPropertiesRule = defineRule({
 				additionalProperties: false,
 			},
 		],
-		defaultOptions: [{ sourceRoots: [...defaultSourceRoots] }] satisfies RuleOptions,
+		defaultOptions: [{}] satisfies RuleOptions,
 	},
 	createOnce(context) {
 		let sourceFile = false;
@@ -165,8 +159,8 @@ export const noOptionalDomainPropertiesRule = defineRule({
 					Array.isArray(rawSourceRoots) &&
 					rawSourceRoots.every((root): root is string => typeof root === "string")
 						? rawSourceRoots
-						: defaultSourceRoots;
-				sourceFile = configuredRoots.some((root) => isPathWithin(context.filename, root));
+						: undefined;
+				sourceFile = configuredRoots === undefined || configuredRoots.some((root) => isPathWithin(context.filename, root, context.cwd));
 			},
 			TSPropertySignature: check,
 			PropertyDefinition: check,

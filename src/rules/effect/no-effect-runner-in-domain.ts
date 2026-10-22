@@ -4,7 +4,8 @@ import type { ESTree, Scope, SourceCode, Variable } from "@oxlint/plugins";
 
 import { isImportedFromEffect } from "../../shared/effect/effect-import.ts";
 import { isInsideEffectWorkflow } from "../../shared/effect/effect-workflow.ts";
-import { isTestSupportFile, normalizedFilename } from "../../shared/file-scope.ts";
+import { boundaryOptionsSchema, isEffectHostBoundaryFile } from "../../shared/file-scope.ts";
+import type { BoundaryOptions } from "../../shared/file-scope.ts";
 
 const runnerNames = new Set([
 	"runFork",
@@ -22,10 +23,6 @@ const runnerNames = new Set([
 ]);
 
 const runnerOwners = new Set(["Effect", "Runtime", "ManagedRuntime"]);
-const defaultAllowedPathFragments = ["/src/cli/", "/src/host/", "/src/react/", "/src/server/", "/src/testing/"] as const;
-const defaultAllowedFiles = ["src/inspect.ts", "src/react-entry.ts", "src/server.ts"] as const;
-
-type RuleOptions = [{ allowedPathFragments?: string[]; allowedFiles?: string[] }];
 
 function unwrapExpression(expression: ESTree.Expression): ESTree.Expression {
 	let current = expression;
@@ -241,20 +238,6 @@ function isBoundRunnerFactoryInvocation(sourceCode: SourceCode, node: ESTree.Cal
 	);
 }
 
-function isAllowedBoundary(filename: string, allowedPathFragments: readonly string[], allowedFiles: readonly string[]): boolean {
-	const normalized = normalizedFilename(filename);
-	const matchesFile = (file: string) => {
-		const normalizedFile = normalizedFilename(file);
-		const relativeFile = normalizedFile.startsWith("/") ? normalizedFile.slice(1) : normalizedFile;
-		return normalized.endsWith(`/${relativeFile}`);
-	};
-	return (
-		isTestSupportFile(filename) ||
-		allowedPathFragments.some((fragment) => normalized.includes(normalizedFilename(fragment))) ||
-		allowedFiles.some(matchesFile)
-	);
-}
-
 /** Keep the single Effect execution edge at a runtime or final host owner. */
 export const noEffectRunnerInDomainRule = defineRule({
 	meta: {
@@ -267,44 +250,13 @@ export const noEffectRunnerInDomainRule = defineRule({
 			runner: "Do not run an Effect here. Return it to the Runtime host boundary.",
 			nestedRunner: "Do not start another Effect runtime inside an Effect workflow. Yield this Effect.",
 		},
-		schema: [
-			{
-				type: "object",
-				properties: {
-					allowedPathFragments: { type: "array", items: { type: "string" } },
-					allowedFiles: { type: "array", items: { type: "string" } },
-				},
-				additionalProperties: false,
-			},
-		],
-		defaultOptions: [{ allowedPathFragments: [...defaultAllowedPathFragments], allowedFiles: [...defaultAllowedFiles] }] satisfies RuleOptions,
+		schema: boundaryOptionsSchema,
 	},
 	createOnce(context) {
 		let allowedBoundary = false;
-		let allowedPathFragments: readonly string[] = defaultAllowedPathFragments;
-		let allowedFiles: readonly string[] = defaultAllowedFiles;
 		return {
 			Program() {
-				const option = context.options?.[0];
-				const rawPathFragments =
-					typeof option === "object" && option !== null && !Array.isArray(option)
-						? option.allowedPathFragments
-						: undefined;
-				const rawFiles =
-					typeof option === "object" && option !== null && !Array.isArray(option)
-						? option.allowedFiles
-						: undefined;
-				const configuredPathFragments =
-					Array.isArray(rawPathFragments) && rawPathFragments.every((fragment): fragment is string => typeof fragment === "string")
-						? rawPathFragments
-						: [];
-				const configuredFiles =
-					Array.isArray(rawFiles) && rawFiles.every((file): file is string => typeof file === "string")
-						? rawFiles
-						: [];
-				allowedPathFragments = [...defaultAllowedPathFragments, ...configuredPathFragments];
-				allowedFiles = [...defaultAllowedFiles, ...configuredFiles];
-				allowedBoundary = isAllowedBoundary(context.filename, allowedPathFragments, allowedFiles);
+				allowedBoundary = isEffectHostBoundaryFile(context.filename, context.options[0] as BoundaryOptions | undefined, context.cwd);
 			},
 			CallExpression(node: ESTree.CallExpression) {
 				if (

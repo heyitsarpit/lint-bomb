@@ -23,17 +23,19 @@ tester.run("no-effect-runner-in-domain", noEffectRunnerInDomainRule, {
 			filename: "/project/packages/flow-state-rewrite/src/implementation/live.ts",
 		},
 		{
+			options: [{ allowedFiles: ["/project/src/cli/main.ts"] }],
 			code: 'import { Effect } from "effect"; Effect.runSync(Effect.succeed(1));',
 			filename: "/project/src/cli/main.ts",
 		},
 		{
+			options: [{ allowedFiles: ["/project/packages/flow-state/src/server.ts"] }],
 			code: 'import { Effect } from "effect"; Effect.runPromise(Effect.void);',
 			filename: "/project/packages/flow-state/src/server.ts",
 		},
 		{
 			code: 'import { Effect } from "effect"; Effect.runPromise(Effect.void);',
 			filename: "/project/packages/flow-state/src/server.ts",
-			options: [{ allowedFiles: ["packages/flow-state/src/core/orchestrator/orchestrator-system.ts"] }],
+			options: [{ allowedDirectories: ["/project/packages/flow-state/src"] }],
 		},
 		{
 			code: 'import { Effect } from "effect"; Effect.runPromise(Effect.void);',
@@ -41,6 +43,7 @@ tester.run("no-effect-runner-in-domain", noEffectRunnerInDomainRule, {
 			options: [{ allowedPathFragments: ["/internal/"] }],
 		},
 		{
+			options: [{ allowedFiles: ["/project/packages/flow-state/src/runtime/host.ts"] }],
 			code: 'import { Effect } from "effect"; Effect.gen(function* () { yield* Effect.succeed(1); });',
 			filename: "/project/packages/flow-state/src/runtime/host.ts",
 		},
@@ -49,7 +52,7 @@ tester.run("no-effect-runner-in-domain", noEffectRunnerInDomainRule, {
 		{
 			code: 'import { Effect } from "effect"; Effect.gen(function* () { yield* Effect.runPromise(Effect.succeed(1)); });',
 			filename: "/project/packages/flow-state/src/core/orchestrator/orchestrator-system.ts",
-			options: [{ allowedFiles: ["packages/flow-state/src/core/orchestrator/orchestrator-system.ts"] }],
+			options: [{ allowedFiles: ["/project/packages/flow-state/src/core/orchestrator/orchestrator-system.ts"] }],
 			errors: [{ messageId: "nestedRunner" }],
 		},
 		{
@@ -138,4 +141,9 @@ tester.run("no-effect-runner-in-domain", noEffectRunnerInDomainRule, {
 			errors: [{ messageId: "runner" }],
 		},
 	],
+});
+
+tester.run("no-effect-runner-in-domain-portable-default", noEffectRunnerInDomainRule, {
+ valid: [],
+ invalid: [{ code: "import { Effect } from \"effect\"; Effect.runSync(program);", filename: "/application/src/runtime/service.ts", errors: [{ messageId: "runner" }] }],
 });

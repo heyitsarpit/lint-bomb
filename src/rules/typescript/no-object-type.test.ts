@@ -7,9 +7,12 @@ tester.run("no-object-type-regression", noObjectTypeRule, {
 	valid: [
 		{ code: "function read(value: { readonly id: string }): { readonly id: string } { return value; }", filename: "/project/packages/flow-state-rewrite/src/value.ts" },
 		{ code: "const kind = typeof value; const text = \"object\";", filename: "/project/packages/flow-state-rewrite/src/value.ts" },
-		{ code: "function read(value: object): object { return value; }", filename: "/project/packages/flow-state/src/value.ts" },
-		{ code: "type Value = object;", filename: "/project/packages/other/src/value.ts" },
-		{ code: "type Value = object;", filename: "/project/packages/flow-state/src/value.ts" },
+		{
+			options: [{ sourceRoots: ["/project/packages/flow-state-rewrite/src"] }], code: "function read(value: object): object { return value; }", filename: "/project/packages/flow-state/src/value.ts" },
+		{
+			options: [{ sourceRoots: ["/project/packages/flow-state-rewrite/src"] }], code: "type Value = object;", filename: "/project/packages/other/src/value.ts" },
+		{
+			options: [{ sourceRoots: ["/project/packages/flow-state-rewrite/src"] }], code: "type Value = object;", filename: "/project/packages/flow-state/src/value.ts" },
 	],
 	invalid: [
 		{
@@ -54,4 +57,9 @@ tester.run("no-object-type-regression", noObjectTypeRule, {
 			errors: [{ messageId: "objectType" }],
 		},
 	],
+});
+
+tester.run("no-object-type-portable-default", noObjectTypeRule, {
+ valid: [],
+ invalid: [{ code: "type Value = object;", filename: "/application/src/runtime/service.ts", errors: [{ messageId: "objectType" }] }],
 });

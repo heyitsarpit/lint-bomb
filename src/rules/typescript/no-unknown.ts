@@ -5,7 +5,7 @@ import type { ESTree, SourceCode } from "@oxlint/plugins";
 import { isImportedFromEffect } from "../../shared/effect/effect-import.ts";
 import { memberName, unwrapExpression } from "../../shared/effect/effect-call.ts";
 import { isTestSupportFile, normalizedFilename } from "../../shared/file-scope.ts";
-import { isPathWithin } from "../../shared/module-path.ts";
+import { configuredPath, isPathWithin } from "../../shared/module-path.ts";
 
 type FieldConfiguration = { readonly file: string; readonly fields: readonly string[] };
 type RuleOptions = [
@@ -244,10 +244,8 @@ function containingParameter(node: ESTree.Node): { readonly name: string } | nul
 	return null;
 }
 
-function matchesFile(filename: string, configuredFile: string): boolean {
-	const normalized = normalizedFilename(filename);
-	const relative = normalizedFilename(configuredFile).replace(/^\/+|\/+$/gu, "");
-	return normalized === `/${relative}` || normalized.endsWith(`/${relative}`);
+function matchesFile(filename: string, configuredFile: string, cwd: string): boolean {
+	return configuredPath(filename, cwd) === configuredPath(configuredFile, cwd);
 }
 
 function isExcludedSupportFile(filename: string): boolean {
@@ -259,10 +257,11 @@ function matchesConfiguration(
 	filename: string,
 	property: { readonly name: string },
 	configurations: readonly FieldConfiguration[],
+	cwd: string,
 ): boolean {
 	return configurations.some(
 		(configuration) =>
-			configuration.fields.includes(property.name) && matchesFile(filename, configuration.file),
+			configuration.fields.includes(property.name) && matchesFile(filename, configuration.file, cwd),
 	);
 }
 
@@ -321,16 +320,17 @@ function isAllowedByConfiguration(
 	allowedSchemaFields: readonly FieldConfiguration[],
 	allowedProperties: readonly FieldConfiguration[],
 	allowedParameters: readonly FieldConfiguration[],
+	cwd: string,
 ): boolean {
 	const property = containingProperty(node, sourceCode);
-	if (property !== null && matchesConfiguration(contextFilename, property, allowedProperties)) return true;
+	if (property !== null && matchesConfiguration(contextFilename, property, allowedProperties, cwd)) return true;
 	const parameter = containingParameter(node);
-	if (parameter !== null && matchesConfiguration(contextFilename, parameter, allowedParameters)) return true;
+	if (parameter !== null && matchesConfiguration(contextFilename, parameter, allowedParameters, cwd)) return true;
 	return (
 		property !== null &&
 		isSchemaUnknown(sourceCode, node.parent) &&
 		isSchemaStructField(sourceCode, node.parent) &&
-		matchesConfiguration(contextFilename, property, allowedSchemaFields)
+		matchesConfiguration(contextFilename, property, allowedSchemaFields, cwd)
 	);
 }
 
@@ -406,7 +406,7 @@ export const noUnknownRule = defineRule({
 				enabled =
 					!isExcludedSupportFile(context.filename) &&
 					(sourceRoots === undefined ||
-						(sourceRoots.length > 0 && sourceRoots.some((root) => isPathWithin(context.filename, root))));
+						(sourceRoots.length > 0 && sourceRoots.some((root) => isPathWithin(context.filename, root, context.cwd))));
 					allowedSchemaFields = option?.allowedSchemaFields ?? [];
 					allowedProperties = option?.allowedProperties ?? [];
 					allowedParameters = option?.allowedParameters ?? [];
@@ -429,6 +429,7 @@ export const noUnknownRule = defineRule({
 						allowedSchemaFields,
 						allowedProperties,
 						allowedParameters,
+						context.cwd,
 					)
 				) {
 					return;
@@ -441,7 +442,7 @@ export const noUnknownRule = defineRule({
 				if (
 					property !== null &&
 					isSchemaStructField(context.sourceCode, node) &&
-					matchesConfiguration(context.filename, property, allowedSchemaFields)
+					matchesConfiguration(context.filename, property, allowedSchemaFields, context.cwd)
 				) {
 					return;
 				}

@@ -6,8 +6,6 @@ import { isPathWithin } from "../../shared/module-path.ts";
 
 type RuleOptions = [{ sourceRoots?: string[] }];
 
-const defaultSourceRoots = ["packages/flow-state-rewrite/src"] as const;
-
 /** Reject the TypeScript `object` keyword in configured source roots. */
 export const noObjectTypeRule = defineRule({
 	meta: {
@@ -29,7 +27,7 @@ export const noObjectTypeRule = defineRule({
 				additionalProperties: false,
 			},
 		],
-		defaultOptions: [{ sourceRoots: [...defaultSourceRoots] }] satisfies RuleOptions,
+		defaultOptions: [{}] satisfies RuleOptions,
 	},
 	createOnce(context) {
 		let sourceFile = false;
@@ -44,8 +42,8 @@ export const noObjectTypeRule = defineRule({
 					Array.isArray(rawSourceRoots) &&
 					rawSourceRoots.every((root): root is string => typeof root === "string")
 						? rawSourceRoots
-						: defaultSourceRoots;
-				sourceFile = sourceRoots.some((root) => isPathWithin(context.filename, root));
+						: undefined;
+				sourceFile = sourceRoots === undefined || sourceRoots.some((root) => isPathWithin(context.filename, root, context.cwd));
 			},
 			TSObjectKeyword(node: ESTree.TSObjectKeyword) {
 				if (sourceFile) context.report({ node, messageId: "objectType" });

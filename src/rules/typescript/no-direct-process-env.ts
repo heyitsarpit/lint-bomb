@@ -2,20 +2,13 @@ import { defineRule } from "@oxlint/plugins";
 
 import type { ESTree, Scope, SourceCode, Variable } from "@oxlint/plugins";
 
-import { isTestSupportFile } from "../../shared/file-scope.ts";
+import { isPathWithin } from "../../shared/module-path.ts";
 
-type RuleOptions = [{ sourceRoot?: string; sourceRoots?: string[]; allowedPathFragments?: string[] }];
+import { isConfiguredBoundaryFile, isTestSupportFile } from "../../shared/file-scope.ts";
 
-const defaultOptions: RuleOptions = [
-	{
-		sourceRoot: "packages/flow-state/src",
-		allowedPathFragments: ["/src/cli/", "/src/runtime/", "/src/server/", "/src/host/"],
-	},
-];
+type RuleOptions = [{ sourceRoot?: string; sourceRoots?: string[]; allowedPathFragments?: string[]; allowedFiles?: string[]; allowedDirectories?: string[] }];
 
-function normalized(value: string): string {
-	return value.replaceAll("\\", "/");
-}
+const defaultOptions: RuleOptions = [{}];
 
 function isGlobalIdentifier(sourceCode: SourceCode, identifier: ESTree.IdentifierReference): boolean {
 	if (typeof sourceCode.getScope !== "function") return true;
@@ -84,6 +77,8 @@ export const noDirectProcessEnvRule = defineRule({
 					sourceRoot: { type: "string" },
 					sourceRoots: { type: "array", items: { type: "string" } },
 					allowedPathFragments: { type: "array", items: { type: "string" } },
+					allowedFiles: { type: "array", items: { type: "string" } },
+					allowedDirectories: { type: "array", items: { type: "string" } },
 				},
 				additionalProperties: false,
 			},
@@ -103,11 +98,8 @@ export const noDirectProcessEnvRule = defineRule({
 						: [option?.sourceRoot ?? defaultOptions[0].sourceRoot].filter(
 							(root): root is string => typeof root === "string",
 						);
-				const allowedPathFragments =
-					option?.allowedPathFragments ?? defaultOptions[0].allowedPathFragments ?? [];
-				const filename = normalized(context.filename);
-				sourceFile = sourceRoots.some((root) => filename.includes(`/${normalized(root)}/`));
-				allowedBoundary = allowedPathFragments.some((fragment) => filename.includes(fragment));
+				sourceFile = (option?.sourceRoots === undefined && option?.sourceRoot === undefined) || sourceRoots.some((root) => isPathWithin(context.filename, root, context.cwd));
+				allowedBoundary = isConfiguredBoundaryFile(context.filename, option, context.cwd);
 			},
 			MemberExpression(node: ESTree.MemberExpression) {
 					if (!sourceFile || allowedBoundary || isTestSupportFile(context.filename)) return;

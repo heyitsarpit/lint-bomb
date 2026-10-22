@@ -2,7 +2,8 @@ import { defineRule } from "@oxlint/plugins";
 
 import type { ESTree, SourceCode } from "@oxlint/plugins";
 
-import { isTestFile } from "../../shared/file-scope.ts";
+import { boundaryOptionsSchema, isConfiguredBoundaryFile, isTestFile } from "../../shared/file-scope.ts";
+import type { BoundaryOptions } from "../../shared/file-scope.ts";
 import { containsUnknownType } from "../../shared/typescript-type.ts";
 
 type TypeAssertion = ESTree.TSAsExpression | ESTree.TSTypeAssertion;
@@ -51,18 +52,19 @@ function hasExplicitAllowComment(sourceCode: SourceCode, node: TypeAssertion): b
 		.some((comment) => /LINT-BOMB\s*:\s*allow\s+no-escape-hatch-assertion/u.test(comment.value));
 }
 
-function isAllowedBoundary(filename: string): boolean {
+function isAllowedBoundary(filename: string, options: BoundaryOptions | undefined, cwd: string): boolean {
 	const normalized = filename.replaceAll("\\", "/");
 	return (
 		isTestFile(filename) ||
 		normalized.includes("/src/testing/") ||
-		normalized.endsWith("/src/runtime/runtime-boot-decoder.ts")
+		isConfiguredBoundaryFile(filename, options, cwd)
 	);
 }
 
 /** Disallow assertions that explicitly erase evidence before rebuilding a type. */
 export const noEscapeHatchAssertionRule = defineRule({
 	meta: {
+		schema: boundaryOptionsSchema,
 		type: "problem",
 		docs: {
 			description:
@@ -92,7 +94,7 @@ export const noEscapeHatchAssertionRule = defineRule({
 
 		return {
 			Program() {
-				allowedBoundary = isAllowedBoundary(context.filename);
+				allowedBoundary = isAllowedBoundary(context.filename, context.options[0] as BoundaryOptions | undefined, context.cwd);
 			},
 			TSAsExpression: check,
 			TSTypeAssertion: check,

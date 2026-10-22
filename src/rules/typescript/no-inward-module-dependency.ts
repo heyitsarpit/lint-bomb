@@ -2,27 +2,15 @@ import { defineRule } from "@oxlint/plugins";
 
 import type { ESTree } from "@oxlint/plugins";
 
-import { isPathWithin, normalizeModulePath, resolveRelativeModule, stripModuleExtension } from "../../shared/module-path.ts";
+import { isPathWithin, resolveRelativeModule, stripModuleExtension } from "../../shared/module-path.ts";
 
 type Profile = { sourceRoot: string; forbiddenRoots: string[] };
 type RuleOptions = [{ sourceRoot?: string; forbiddenRoots?: string[]; profiles?: Profile[] }];
 
-const defaultProfile: Profile = {
-	sourceRoot: "packages/flow-state/src/core",
-	forbiddenRoots: [
-		"packages/flow-state/src/cli",
-		"packages/flow-state/src/react",
-		"packages/flow-state/src/testing",
-		"packages/flow-state/src/runtime",
-		"packages/flow-state/src/index.ts",
-		"packages/flow-state/src/server.ts",
-	],
-};
+const defaultOptions: RuleOptions = [{}];
 
-const defaultOptions: RuleOptions = [{ profiles: [defaultProfile] }];
-
-function isWithin(path: string, root: string): boolean {
-	return isPathWithin(path, root);
+function isWithin(path: string, root: string, cwd: string): boolean {
+	return isPathWithin(path, root, cwd);
 }
 
 function specifierOf(node: ESTree.Node): string | null {
@@ -50,6 +38,7 @@ export const noInwardModuleDependencyRule = defineRule({
 				"Disallow core modules from importing host, adapter, testing, runtime, or public entrypoint modules.",
 		},
 		messages: {
+			configuration: "Configure explicit nonempty architecture boundaries for this rule; see its options.",
 			inwardDependency:
 				"Core code must not depend inward on `{{root}}`. Move composition outward or depend on a narrow port.",
 		},
@@ -57,15 +46,16 @@ export const noInwardModuleDependencyRule = defineRule({
 			{
 				type: "object",
 				properties: {
-					sourceRoot: { type: "string" },
-					forbiddenRoots: { type: "array", items: { type: "string" } },
+					sourceRoot: { type: "string", minLength: 1 },
+					forbiddenRoots: { type: "array", minItems: 1, items: { type: "string", minLength: 1 } },
 					profiles: {
 						type: "array",
+						minItems: 1,
 						items: {
 							type: "object",
 							properties: {
-								sourceRoot: { type: "string" },
-								forbiddenRoots: { type: "array", items: { type: "string" } },
+								sourceRoot: { type: "string", minLength: 1 },
+								forbiddenRoots: { type: "array", minItems: 1, items: { type: "string", minLength: 1 } },
 							},
 							required: ["sourceRoot", "forbiddenRoots"],
 							additionalProperties: false,
@@ -87,7 +77,7 @@ export const noInwardModuleDependencyRule = defineRule({
 			const resolved = resolveRelativeModule(context.filename, specifier);
 			if (resolved === null) return;
 			const forbiddenRoot = sourceProfile.forbiddenRoots.find((root) =>
-				isWithin(stripModuleExtension(resolved), stripModuleExtension(normalizeModulePath(root))),
+				isWithin(stripModuleExtension(resolved), stripModuleExtension(root), context.cwd),
 			);
 			if (forbiddenRoot !== undefined) {
 				context.report({
@@ -99,31 +89,18 @@ export const noInwardModuleDependencyRule = defineRule({
 		};
 
 		return {
-			Program() {
+			Program(node: ESTree.Program) {
+				sourceProfile = null;
 				const option = context.options?.[0] as Partial<RuleOptions[0]> | undefined;
-				const profiles =
-					Array.isArray(option?.profiles) &&
-					option.profiles.every(
-						(profile) =>
-							typeof profile?.sourceRoot === "string" &&
-							Array.isArray(profile.forbiddenRoots) &&
-							profile.forbiddenRoots.every((root): root is string => typeof root === "string"),
-					)
-						? option.profiles
-						: [
-								{
-									sourceRoot:
-										typeof option?.sourceRoot === "string"
-											? option.sourceRoot
-											: defaultProfile.sourceRoot,
-									forbiddenRoots:
-										Array.isArray(option?.forbiddenRoots) &&
-										option.forbiddenRoots.every((root): root is string => typeof root === "string")
-											? option.forbiddenRoots
-											: defaultProfile.forbiddenRoots,
-								},
-							];
-				sourceProfile = profiles.find((profile) => isWithin(context.filename, profile.sourceRoot)) ?? null;
+				const candidates = option?.profiles ?? (option === undefined ? [] : [option]);
+				const profiles = (Array.isArray(candidates) ? candidates : []).filter((profile): profile is Profile =>
+					profile !== null && typeof profile === "object" && typeof profile.sourceRoot === "string" && profile.sourceRoot.trim().length > 0 && Array.isArray(profile.forbiddenRoots) && profile.forbiddenRoots.length > 0 && profile.forbiddenRoots.every((value) => typeof value === "string" && value.trim().length > 0)
+				);
+				if (profiles.length === 0 || profiles.length !== (Array.isArray(candidates) ? candidates.length : 0)) {
+					context.report({ node, messageId: "configuration" });
+					return;
+				}
+				sourceProfile = profiles.find((profile) => isWithin(context.filename, profile.sourceRoot, context.cwd)) ?? null;
 			},
 			ImportDeclaration: check,
 			ExportNamedDeclaration: check,

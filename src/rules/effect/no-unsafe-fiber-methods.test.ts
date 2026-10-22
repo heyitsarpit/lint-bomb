@@ -8,14 +8,17 @@ tester.run("no-unsafe-fiber-methods", noUnsafeFiberMethodsRule, {
 		"const worker = { pollUnsafe() {} }; worker.pollUnsafe();",
 		"interface LocalFiber { pollUnsafe(): void } declare const fiber: LocalFiber; fiber.pollUnsafe();",
 		{
+			options: [{ allowedFiles: ["/project/packages/flow-state/src/runtime/host.ts"] }],
 			code: 'import { Fiber } from "effect"; declare const fiber: Fiber.Fiber<number, never>; fiber.interruptUnsafe();',
 			filename: "/project/packages/flow-state/src/runtime/host.ts",
 		},
 		{
+			options: [{ allowedFiles: ["/project/packages/flow-state/src/server.ts"] }],
 			code: 'import { Fiber } from "effect"; declare const fiber: Fiber.Fiber<number, never>; fiber.pollUnsafe();',
 			filename: "/project/packages/flow-state/src/server.ts",
 		},
 		{
+			options: [{ allowedFiles: ["/project/packages/flow-state/src/core/orchestrator/orchestrator-system.ts"] }],
 			code: 'import { Fiber } from "effect"; declare const fiber: Fiber.Fiber<number, never>; fiber.pollUnsafe();',
 			filename: "/project/packages/flow-state/src/core/orchestrator/orchestrator-system.ts",
 		},
@@ -47,4 +50,13 @@ tester.run("no-unsafe-fiber-methods", noUnsafeFiberMethodsRule, {
 			errors: [{ messageId: "unsafeFiberMethod" }],
 		},
 	],
+});
+
+tester.run("no-unsafe-fiber-methods-portable-default", noUnsafeFiberMethodsRule, {
+ valid: [],
+ invalid: [{
+  code: 'import { Fiber } from "effect"; declare const fiber: Fiber.Fiber<number, never>; fiber.pollUnsafe();',
+  filename: "/application/src/runtime/host.ts",
+  errors: [{ messageId: "unsafeFiberMethod" }],
+ }],
 });

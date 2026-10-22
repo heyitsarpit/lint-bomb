@@ -1,8 +1,11 @@
 import { defineRule } from "@oxlint/plugins";
 
-import type { ESTree, Scope, SourceCode, Variable } from "@oxlint/plugins";
+import { resolveVariable } from "../../shared/scope.ts";
 
-import { isEffectHostBoundaryFile, normalizedFilename } from "../../shared/file-scope.ts";
+import type { ESTree, SourceCode, Variable } from "@oxlint/plugins";
+
+import { boundaryOptionsSchema, isEffectHostBoundaryFile } from "../../shared/file-scope.ts";
+import type { BoundaryOptions } from "../../shared/file-scope.ts";
 
 const unsafeMethodNames = new Set(["interruptUnsafe", "pollUnsafe"]);
 
@@ -11,16 +14,6 @@ type TypeEnvironment = Readonly<{
 	interfaces: ReadonlyMap<string, ESTree.TSInterfaceDeclaration>;
 	fiberImports: ReadonlySet<string>;
 }>;
-
-function isAllowedBoundary(filename: string): boolean {
-	const normalized = normalizedFilename(filename);
-	return (
-		isEffectHostBoundaryFile(filename) ||
-		normalized.endsWith("/src/core/orchestrator/orchestrator-system.ts") ||
-		normalized.endsWith("/src/core/runtime/owned-effect-runner.ts") ||
-		normalized.endsWith("/src/core/runtime/services/host-signals.ts")
-	);
-}
 
 function createTypeEnvironment(program: ESTree.Program): TypeEnvironment {
 	const aliases = new Map<string, ESTree.TSType>();
@@ -60,16 +53,6 @@ function createTypeEnvironment(program: ESTree.Program): TypeEnvironment {
 	}
 
 	return { aliases, interfaces, fiberImports };
-}
-
-function resolveVariable(sourceCode: SourceCode, identifier: ESTree.IdentifierReference): Variable | null {
-	let scope: Scope | null = sourceCode.getScope(identifier);
-	while (scope !== null) {
-		const variable = scope.set.get(identifier.name);
-		if (variable !== undefined) return variable;
-		scope = scope.upper;
-	}
-	return null;
 }
 
 function unwrapType(
@@ -264,6 +247,7 @@ function expressionType(
 /** Keep Effect Fiber unsafe runtime hooks inside explicit host/runtime owners. */
 export const noUnsafeFiberMethodsRule = defineRule({
 	meta: {
+		schema: boundaryOptionsSchema,
 		type: "problem",
 		docs: {
 			description:
@@ -280,7 +264,7 @@ export const noUnsafeFiberMethodsRule = defineRule({
 
 		return {
 			Program(node: ESTree.Program) {
-				allowedBoundary = isAllowedBoundary(context.filename);
+				allowedBoundary = isEffectHostBoundaryFile(context.filename, context.options[0] as BoundaryOptions | undefined, context.cwd);
 				environment = createTypeEnvironment(node);
 			},
 			CallExpression(node: ESTree.CallExpression) {

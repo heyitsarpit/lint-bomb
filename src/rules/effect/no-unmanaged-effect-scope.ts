@@ -3,7 +3,8 @@ import { defineRule } from "@oxlint/plugins";
 import type { ESTree, SourceCode } from "@oxlint/plugins";
 
 import { isImportedFromEffect } from "../../shared/effect/effect-import.ts";
-import { isEffectHostBoundaryFile } from "../../shared/file-scope.ts";
+import { boundaryOptionsSchema, isEffectHostBoundaryFile } from "../../shared/file-scope.ts";
+import type { BoundaryOptions } from "../../shared/file-scope.ts";
 
 function isImportedNamespaceMember(
 	sourceCode: SourceCode,
@@ -61,6 +62,7 @@ function isAcquireArgument(sourceCode: SourceCode, node: ESTree.CallExpression):
 /** Require domain Scope acquisition to enter acquireRelease immediately. */
 export const noUnmanagedEffectScopeRule = defineRule({
 	meta: {
+		schema: boundaryOptionsSchema,
 		type: "problem",
 		docs: {
 			description:
@@ -76,7 +78,7 @@ export const noUnmanagedEffectScopeRule = defineRule({
 
 		return {
 			Program() {
-				allowedBoundary = isEffectHostBoundaryFile(context.filename);
+				allowedBoundary = isEffectHostBoundaryFile(context.filename, context.options[0] as BoundaryOptions | undefined, context.cwd);
 			},
 			CallExpression(node: ESTree.CallExpression) {
 				if (

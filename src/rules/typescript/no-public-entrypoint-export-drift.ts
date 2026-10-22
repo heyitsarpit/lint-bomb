@@ -4,6 +4,7 @@ import type { ESTree } from "@oxlint/plugins";
 
 import {
 	isPathWithin,
+	configuredPath,
 	normalizeModulePath,
 	resolveRelativeModule,
 	stripModuleExtension,
@@ -12,11 +13,7 @@ import {
 type PackageProfile = { sourceRoot: string; entrypoints: string[] };
 type RuleOptions = [{ sourceRoot?: string; entrypoints?: string[]; packages?: PackageProfile[] }];
 
-const defaultProfile: PackageProfile = {
-	sourceRoot: "packages/flow-state/src",
-	entrypoints: ["index.ts", "react-entry.ts", "testing.ts", "server.ts", "inspect.ts"],
-};
-const defaultOptions: RuleOptions = [{ packages: [defaultProfile] }];
+const defaultOptions: RuleOptions = [{}];
 
 function normalizedPath(value: string): string {
 	return value.replaceAll("\\", "/").replace(/^\/+|\/+$/gu, "");
@@ -26,9 +23,9 @@ function withoutExtension(value: string): string {
 	return value.replace(/\.[cm]?[jt]sx?$/u, "");
 }
 
-function isPublicEntrypoint(filename: string, sourceRoot: string, entrypoints: readonly string[]): boolean {
+function isPublicEntrypoint(filename: string, sourceRoot: string, entrypoints: readonly string[], cwd: string): boolean {
 	return entrypoints.some((entrypoint) =>
-		isPathWithin(filename, `${sourceRoot}/${normalizedPath(entrypoint)}`),
+		isPathWithin(filename, `${sourceRoot}/${normalizedPath(entrypoint)}`, cwd),
 	);
 }
 
@@ -37,11 +34,12 @@ function isAnotherPublicEntrypoint(
 	specifier: string,
 	sourceRoot: string,
 	entrypoints: readonly string[],
+	cwd: string,
 ): boolean {
 	const resolvedModule = resolveRelativeModule(filename, specifier);
 	const resolved = resolvedModule === null ? null : stripModuleExtension(resolvedModule);
 	if (resolved === null) return false;
-	const prefix = normalizeModulePath(sourceRoot);
+	const prefix = configuredPath(sourceRoot, cwd);
 	const current = stripModuleExtension(normalizeModulePath(filename));
 	return entrypoints.some((entrypoint) => {
 		const candidate = `${prefix}/${withoutExtension(normalizedPath(entrypoint))}`;
@@ -58,6 +56,7 @@ export const noPublicEntrypointExportDriftRule = defineRule({
 				"Disallow star re-exports and public-entrypoint-to-public-entrypoint coupling in package entrypoints.",
 		},
 		messages: {
+			configuration: "Configure explicit nonempty architecture boundaries for this rule; see its options.",
 			starReExport:
 				"Public entrypoints must list exports explicitly so internal additions cannot drift into the public API.",
 			crossEntrypoint:
@@ -67,15 +66,16 @@ export const noPublicEntrypointExportDriftRule = defineRule({
 			{
 				type: "object",
 				properties: {
-					sourceRoot: { type: "string" },
-					entrypoints: { type: "array", items: { type: "string" } },
+					sourceRoot: { type: "string", minLength: 1 },
+					entrypoints: { type: "array", minItems: 1, items: { type: "string", minLength: 1 } },
 					packages: {
 						type: "array",
+						minItems: 1,
 						items: {
 							type: "object",
 							properties: {
-								sourceRoot: { type: "string" },
-								entrypoints: { type: "array", items: { type: "string" } },
+								sourceRoot: { type: "string", minLength: 1 },
+								entrypoints: { type: "array", minItems: 1, items: { type: "string", minLength: 1 } },
 							},
 							required: ["sourceRoot", "entrypoints"],
 							additionalProperties: false,
@@ -92,32 +92,20 @@ export const noPublicEntrypointExportDriftRule = defineRule({
 		let activeProfile: PackageProfile | null = null;
 
 		return {
-			Program() {
+			Program(node: ESTree.Program) {
+				activeProfile = null;
+				publicEntrypoint = false;
 				const option = context.options?.[0] as Partial<RuleOptions[0]> | undefined;
-				const packages =
-					Array.isArray(option?.packages) &&
-					option.packages.every(
-						(profile) =>
-							typeof profile?.sourceRoot === "string" &&
-							Array.isArray(profile.entrypoints) &&
-							profile.entrypoints.every((entrypoint): entrypoint is string => typeof entrypoint === "string"),
-					)
-						? option.packages
-						: [
-								{
-									sourceRoot:
-										typeof option?.sourceRoot === "string"
-											? option.sourceRoot
-											: defaultProfile.sourceRoot,
-									entrypoints:
-										Array.isArray(option?.entrypoints) &&
-										option.entrypoints.every((entrypoint): entrypoint is string => typeof entrypoint === "string")
-											? option.entrypoints
-											: defaultProfile.entrypoints,
-								},
-							];
+				const candidates = option?.packages ?? (option === undefined ? [] : [option]);
+				const packages = (Array.isArray(candidates) ? candidates : []).filter((profile): profile is PackageProfile =>
+					profile !== null && typeof profile === "object" && typeof profile.sourceRoot === "string" && profile.sourceRoot.trim().length > 0 && Array.isArray(profile.entrypoints) && profile.entrypoints.length > 0 && profile.entrypoints.every((value) => typeof value === "string" && value.trim().length > 0)
+				);
+				if (packages.length === 0 || packages.length !== (Array.isArray(candidates) ? candidates.length : 0)) {
+					context.report({ node, messageId: "configuration" });
+					return;
+				}
 				activeProfile =
-					packages.find((profile) => isPublicEntrypoint(context.filename, profile.sourceRoot, profile.entrypoints)) ??
+					packages.find((profile) => isPublicEntrypoint(context.filename, profile.sourceRoot, profile.entrypoints, context.cwd)) ??
 					null;
 				publicEntrypoint = activeProfile !== null;
 			},
@@ -135,6 +123,7 @@ export const noPublicEntrypointExportDriftRule = defineRule({
 						specifier,
 						activeProfile.sourceRoot,
 						activeProfile.entrypoints,
+						context.cwd,
 					)
 				) {
 					context.report({ node, messageId: "crossEntrypoint" });
@@ -152,6 +141,7 @@ export const noPublicEntrypointExportDriftRule = defineRule({
 						specifier,
 						activeProfile.sourceRoot,
 						activeProfile.entrypoints,
+						context.cwd,
 					)
 				) {
 						context.report({ node, messageId: "crossEntrypoint" });
@@ -170,6 +160,7 @@ export const noPublicEntrypointExportDriftRule = defineRule({
 							specifier,
 							activeProfile.sourceRoot,
 							activeProfile.entrypoints,
+						context.cwd,
 						)
 					) {
 						context.report({ node, messageId: "crossEntrypoint" });

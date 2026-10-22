@@ -27,10 +27,12 @@ tester.run("no-unwrapped-promise-in-effect-core", noUnwrappedPromiseInEffectCore
 			filename: "/project/packages/flow-state/src/core/domain.ts",
 		},
 		{
+			options: [{ allowedFiles: ["/project/packages/flow-state/src/core/inspection/trace-artifact.ts"] }],
 			code: 'import { Effect } from "effect"; const value = Promise.resolve(1);',
 			filename: "/project/packages/flow-state/src/core/inspection/trace-artifact.ts",
 		},
 		{
+			options: [{ allowedFiles: ["/project/packages/flow-state/src/server.ts"] }],
 			code: 'import { Effect } from "effect"; const value = Promise.resolve(1);',
 			filename: "/project/packages/flow-state/src/server.ts",
 		},
@@ -82,4 +84,9 @@ tester.run("no-unwrapped-promise-in-effect-core", noUnwrappedPromiseInEffectCore
 			errors: [{ messageId: "promise" }],
 		},
 	],
+});
+
+tester.run("no-unwrapped-promise-in-effect-core-portable-default", noUnwrappedPromiseInEffectCoreRule, {
+ valid: [],
+ invalid: [{ code: "import { Effect } from \"effect\"; Promise.resolve(1);", filename: "/application/src/runtime/service.ts", errors: [{ messageId: "promise" }] }],
 });

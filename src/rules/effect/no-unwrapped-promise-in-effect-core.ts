@@ -4,24 +4,10 @@ import type { ESTree, Scope, SourceCode, Variable } from "@oxlint/plugins";
 
 import { isImportedFromEffect } from "../../shared/effect/effect-import.ts";
 import { getEffectPromiseCall } from "../../shared/effect/effect-promise.ts";
-import { isTestSupportFile, normalizedFilename } from "../../shared/file-scope.ts";
+import { boundaryOptionsSchema, isEffectHostBoundaryFile } from "../../shared/file-scope.ts";
+import type { BoundaryOptions } from "../../shared/file-scope.ts";
 
 const adapterNames = new Set(["async", "promise", "tryPromise"]);
-const allowedPathFragments = ["/src/cli/", "/src/host/", "/src/react/", "/src/server/", "/src/testing/"] as const;
-const allowedFiles = ["src/inspect.ts", "src/react-entry.ts", "src/server.ts"] as const;
-
-function isAllowedBoundary(filename: string): boolean {
-	const normalized = normalizedFilename(filename);
-	const matchesFile = (file: string) => normalized.endsWith(`/${file}`);
-	return (
-		isTestSupportFile(filename) ||
-		allowedPathFragments.some((fragment) => normalized.includes(fragment)) ||
-		allowedFiles.some(matchesFile) ||
-		normalized.endsWith("/src/core/inspection/trace-artifact.ts") ||
-		normalized.endsWith("/src/core/scheduling/ready-work.ts")
-	);
-}
-
 function resolveVariable(sourceCode: SourceCode, identifier: ESTree.IdentifierReference): Variable | null {
 	let scope: Scope | null = sourceCode.getScope(identifier);
 	while (scope !== null) {
@@ -166,6 +152,7 @@ function isPromiseCall(sourceCode: SourceCode, callee: ESTree.Expression): boole
 /** Keep foreign Promise construction inside an explicit Effect adapter. */
 export const noUnwrappedPromiseInEffectCoreRule = defineRule({
 	meta: {
+		schema: boundaryOptionsSchema,
 		type: "problem",
 		docs: {
 			description:
@@ -187,7 +174,7 @@ export const noUnwrappedPromiseInEffectCoreRule = defineRule({
 
 		return {
 			Program(node: ESTree.Program) {
-				allowedBoundary = isAllowedBoundary(context.filename);
+				allowedBoundary = isEffectHostBoundaryFile(context.filename, context.options[0] as BoundaryOptions | undefined, context.cwd);
 				effectFile = node.body.some(
 					(statement) =>
 						statement.type === "ImportDeclaration" &&

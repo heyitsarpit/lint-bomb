@@ -7,13 +7,13 @@ tester.run("no-shallow-json-domain-cast", noShallowJsonDomainCastRule, {
 	valid: [
 		{
 			code: "const raw: unknown = JSON.parse(source);",
-			filename: "/project/packages/flow-state/src/runtime/runtime-boot-decoder.ts",
+			options: [{ allowedFiles: ["/project/packages/flow-state/src/runtime/runtime-boot-decoder.ts"] }], filename: "/project/packages/flow-state/src/runtime/runtime-boot-decoder.ts",
 		},
 		{
 			code: "const raw = JSON.parse(source);",
-			filename: "/project/packages/flow-state/src/core/inspection/trace-artifact.ts",
+			options: [{ allowedFiles: ["/project/packages/flow-state/src/core/inspection/trace-artifact.ts"] }], filename: "/project/packages/flow-state/src/core/inspection/trace-artifact.ts",
 		},
-		{ code: "const value = JSON.parse(source);", filename: "/project/src/runtime/runtime-boot-decoder.ts" },
+		{ code: "const value = JSON.parse(source);", filename: "/project/src/runtime/runtime-boot-decoder.ts", options: [{ allowedDirectories: ["/project/src/runtime"] }] },
 		{ code: "const value = JSON.parse(source);", filename: "/project/src/value.test.ts" },
 		{ code: "const value = JSON.parse(source);", filename: "/project/data/value.json" },
 	],
@@ -30,4 +30,9 @@ tester.run("no-shallow-json-domain-cast", noShallowJsonDomainCastRule, {
 		{ code: "const raw: unknown = JSON.parse(source);", errors: [{ messageId: "jsonParse" }] },
 		{ code: "function decode() { return JSON.parse(source) as DomainValue; }", errors: [{ messageId: "jsonParse" }] },
 	],
+});
+
+tester.run("no-shallow-json-domain-cast-portable-default", noShallowJsonDomainCastRule, {
+ valid: [],
+ invalid: [{ code: "const value = JSON.parse(input);", filename: "/application/src/runtime/runtime-boot-decoder.ts", errors: [{ messageId: "jsonParse" }] }],
 });

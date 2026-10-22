@@ -1,3 +1,4 @@
+import "../src/shared/module-path.test.ts";
 import "../src/rules/effect/no-constant-effect-flatmap.test.ts";
 import "../src/rules/effect/no-context-tag.test.ts";
 import "../src/rules/effect/no-eager-stateful-effect-succeed.test.ts";

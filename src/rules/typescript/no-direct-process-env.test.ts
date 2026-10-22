@@ -5,18 +5,22 @@ const tester = createRuleTester("no-direct-process-env");
 
 tester.run("no-direct-process-env", noDirectProcessEnvRule, {
 	valid: [
-		{ code: "const value = process.env.VALUE;", filename: "/project/packages/flow-state/src/cli/main.ts" },
+{ code: "const key = process.env.KEY;", filename: "/application/src/service.ts", options: [{ sourceRoots: [] }] },
+		{
+			options: [{ allowedPathFragments: ["/src/cli/","/src/runtime/","/src/host/"] }], code: "const value = process.env.VALUE;", filename: "/project/packages/flow-state/src/cli/main.ts" },
 		{ code: "const value = process.env.VALUE;", filename: "/project/packages/flow-state/src/value.test.ts" },
 		{
 			code: "const value = process.env.VALUE;",
 			filename: "/project/packages/flow-state-rewrite/src/host/root.ts",
-			options: [{ sourceRoots: ["packages/flow-state-rewrite/src"] }],
+			options: [{ sourceRoots: ["/project/packages/flow-state-rewrite/src"], allowedDirectories: ["/project/packages/flow-state-rewrite/src/host"] }],
 		},
 		{
+			options: [{ allowedPathFragments: ["/src/cli/","/src/runtime/","/src/host/"] }],
 			code: 'const process = { env: { VALUE: "local" } }; const value = process.env.VALUE;',
 			filename: "/project/packages/flow-state/src/domain.ts",
 		},
 		{
+			options: [{ allowedPathFragments: ["/src/cli/","/src/runtime/","/src/host/"] }],
 			code: "const value = process.env.VALUE;",
 			filename: "/project/packages/flow-state/src/runtime/config.ts",
 		},
@@ -30,7 +34,7 @@ tester.run("no-direct-process-env", noDirectProcessEnvRule, {
 		{
 			code: "const value = process.env.VALUE;",
 			filename: "/project/packages/flow-state-rewrite/src/internal/scaffold.ts",
-			options: [{ sourceRoots: ["packages/flow-state-rewrite/src"] }],
+			options: [{ sourceRoots: ["/project/packages/flow-state-rewrite/src"] }],
 			errors: [{ messageId: "processEnv" }],
 		},
 		{
@@ -49,4 +53,9 @@ tester.run("no-direct-process-env", noDirectProcessEnvRule, {
 			errors: [{ messageId: "processEnv" }],
 		},
 	],
+});
+
+tester.run("no-direct-process-env-portable-default", noDirectProcessEnvRule, {
+ valid: [],
+ invalid: [{ code: "const value = process.env.API_KEY;", filename: "/application/src/runtime/service.ts", errors: [{ messageId: "processEnv" }] }],
 });

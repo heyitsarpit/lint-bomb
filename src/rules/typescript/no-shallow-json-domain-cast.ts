@@ -2,19 +2,19 @@ import { defineRule } from "@oxlint/plugins";
 
 import type { ESTree } from "@oxlint/plugins";
 
-import { isTestFile } from "../../shared/file-scope.ts";
+import { boundaryOptionsSchema, isConfiguredBoundaryFile, isTestFile } from "../../shared/file-scope.ts";
+import type { BoundaryOptions } from "../../shared/file-scope.ts";
 
 function normalizedFilename(filename: string): string {
 	return filename.replaceAll("\\", "/");
 }
 
-function isAllowedBoundary(filename: string): boolean {
+function isAllowedBoundary(filename: string, options: BoundaryOptions | undefined, cwd: string): boolean {
 	const normalized = normalizedFilename(filename);
 	return (
 		!/\.tsx?$/u.test(normalized) ||
 		isTestFile(filename) ||
-		normalized.endsWith("/src/runtime/runtime-boot-decoder.ts") ||
-		normalized.endsWith("/src/core/inspection/trace-artifact.ts")
+		isConfiguredBoundaryFile(filename, options, cwd)
 	);
 }
 
@@ -33,6 +33,7 @@ function isJsonParse(node: ESTree.Expression): boolean {
 /** Require complete decoding before JSON.parse becomes a domain value. */
 export const noShallowJsonDomainCastRule = defineRule({
 	meta: {
+		schema: boundaryOptionsSchema,
 		type: "problem",
 		docs: {
 			description:
@@ -50,7 +51,7 @@ export const noShallowJsonDomainCastRule = defineRule({
 
 		return {
 			Program() {
-				allowedBoundary = isAllowedBoundary(context.filename);
+				allowedBoundary = isAllowedBoundary(context.filename, context.options[0] as BoundaryOptions | undefined, context.cwd);
 			},
 			TSAsExpression(node: ESTree.TSAsExpression) {
 				if (allowedBoundary) return;

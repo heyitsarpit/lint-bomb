@@ -11,14 +11,10 @@ import {
 type PackageProfile = { packageName: string; sourceRoot: string };
 type RuleOptions = [{ packageName?: string; sourceRoot?: string; packages?: PackageProfile[] }];
 
-const defaultProfile: PackageProfile = {
-	packageName: "flow-state",
-	sourceRoot: "packages/flow-state/src",
-};
-const defaultOptions: RuleOptions = [{ packages: [defaultProfile] }];
+const defaultOptions: RuleOptions = [{}];
 
-function isInSourceRoot(filename: string, sourceRoot: string): boolean {
-	return isPathWithin(filename, sourceRoot);
+function isInSourceRoot(filename: string, sourceRoot: string, cwd: string): boolean {
+	return isPathWithin(filename, sourceRoot, cwd);
 }
 
 function isSelfImport(specifier: string, packageName: string): boolean {
@@ -58,6 +54,7 @@ export const noPackageDistOrSelfImportInSrcRule = defineRule({
 				"Disallow package self-imports and relative dist imports from package source modules.",
 		},
 		messages: {
+			configuration: "Configure explicit nonempty architecture boundaries for this rule; see its options.",
 			selfImport:
 				"Package source must not import its own public package name. Import the owning source module directly.",
 			distImport:
@@ -67,15 +64,16 @@ export const noPackageDistOrSelfImportInSrcRule = defineRule({
 			{
 				type: "object",
 				properties: {
-					packageName: { type: "string" },
-					sourceRoot: { type: "string" },
+					packageName: { type: "string", minLength: 1 },
+					sourceRoot: { type: "string", minLength: 1 },
 					packages: {
 						type: "array",
+						minItems: 1,
 						items: {
 							type: "object",
 							properties: {
-								packageName: { type: "string" },
-								sourceRoot: { type: "string" },
+								packageName: { type: "string", minLength: 1 },
+								sourceRoot: { type: "string", minLength: 1 },
 							},
 							required: ["packageName", "sourceRoot"],
 							additionalProperties: false,
@@ -99,28 +97,18 @@ export const noPackageDistOrSelfImportInSrcRule = defineRule({
 		};
 
 		return {
-			Program() {
+			Program(node: ESTree.Program) {
+				sourcePackage = null;
 				const option = context.options?.[0] as Partial<RuleOptions[0]> | undefined;
-				const packages =
-					Array.isArray(option?.packages) &&
-					option.packages.every(
-						(profile) =>
-							typeof profile?.packageName === "string" && typeof profile.sourceRoot === "string",
-					)
-						? option.packages
-						: [
-								{
-									packageName:
-										typeof option?.packageName === "string"
-											? option.packageName
-											: defaultProfile.packageName,
-									sourceRoot:
-										typeof option?.sourceRoot === "string"
-											? option.sourceRoot
-											: defaultProfile.sourceRoot,
-								},
-							];
-				sourcePackage = packages.find((profile) => isInSourceRoot(context.filename, profile.sourceRoot)) ?? null;
+				const candidates = option?.packages ?? (option === undefined ? [] : [option]);
+				const packages = (Array.isArray(candidates) ? candidates : []).filter((profile): profile is PackageProfile =>
+					profile !== null && typeof profile === "object" && typeof profile.packageName === "string" && profile.packageName.trim().length > 0 && profile !== null && typeof profile === "object" && typeof profile.sourceRoot === "string" && profile.sourceRoot.trim().length > 0
+				);
+				if (packages.length === 0 || packages.length !== (Array.isArray(candidates) ? candidates.length : 0)) {
+					context.report({ node, messageId: "configuration" });
+					return;
+				}
+				sourcePackage = packages.find((profile) => isInSourceRoot(context.filename, profile.sourceRoot, context.cwd)) ?? null;
 			},
 			ImportDeclaration: check,
 			ExportNamedDeclaration: check,

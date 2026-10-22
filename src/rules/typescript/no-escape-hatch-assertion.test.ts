@@ -18,3 +18,8 @@ tester.run("no-escape-hatch-assertion", noEscapeHatchAssertionRule, {
 		{ code: "const value = <any>input;", errors: [{ messageId: "escapeHatch" }] },
 	],
 });
+
+tester.run("no-escape-hatch-assertion-portable-default", noEscapeHatchAssertionRule, {
+ valid: [],
+ invalid: [{ code: "const value = input as any;", filename: "/application/src/runtime/runtime-boot-decoder.ts", errors: [{ messageId: "escapeHatch" }] }],
+});

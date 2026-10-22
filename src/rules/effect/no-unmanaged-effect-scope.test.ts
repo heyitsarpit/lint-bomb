@@ -12,6 +12,7 @@ tester.run("no-unmanaged-effect-scope", noUnmanagedEffectScopeRule, {
 		'import { Exit, Scope } from "effect"; const value = Scope.close(scope, Exit.void);',
 		'const Scope = { make: () => effect }; Scope.make();',
 		{
+			options: [{ allowedFiles: ["/project/packages/flow-state/src/server.ts"] }],
 			code: 'import { Scope } from "effect"; const scope = Scope.make();',
 			filename: "/project/packages/flow-state/src/server.ts",
 		},
@@ -38,4 +39,9 @@ tester.run("no-unmanaged-effect-scope", noUnmanagedEffectScopeRule, {
 			errors: [{ messageId: "unmanaged" }],
 		},
 	],
+});
+
+tester.run("no-unmanaged-effect-scope-portable-default", noUnmanagedEffectScopeRule, {
+ valid: [],
+ invalid: [{ code: "import { Scope } from \"effect\"; Scope.make();", filename: "/application/src/runtime/service.ts", errors: [{ messageId: "unmanaged" }] }],
 });

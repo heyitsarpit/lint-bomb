@@ -8,7 +8,7 @@ tester.run("no-unknown", noUnknownRule, {
 		{
 			code: "type Boundary = unknown;",
 			filename: "/project/packages/other/src/module.ts",
-			options: [{ sourceRoots: ["packages/flow-state-rewrite/src"] }],
+			options: [{ sourceRoots: ["/project/packages/flow-state-rewrite/src"] }],
 		},
 		"type Constraint<T extends unknown> = T;",
 		"type Default<T = unknown> = T;",
@@ -27,7 +27,7 @@ tester.run("no-unknown", noUnknownRule, {
 				{
 					allowedSchemaFields: [
 						{
-							file: "packages/flow-state-rewrite/src/operation/resource.ts",
+							file: "/project/packages/flow-state-rewrite/src/operation/resource.ts",
 							fields: ["staleTime"],
 						},
 					],
@@ -41,7 +41,7 @@ tester.run("no-unknown", noUnknownRule, {
 					{
 						allowedProperties: [
 							{
-								file: "packages/flow-state-rewrite/src/diagnostic/failure.ts",
+								file: "/project/packages/flow-state-rewrite/src/diagnostic/failure.ts",
 								fields: ["cause"],
 							},
 						],

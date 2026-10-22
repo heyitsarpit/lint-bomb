@@ -5,14 +5,14 @@ const tester = createRuleTester("no-optional-domain-properties");
 
 tester.run("no-optional-domain-properties", noOptionalDomainPropertiesRule, {
 	valid: [
-		{ code: "interface Value { value?: string; }", filename: "/project/packages/other/src/value.ts" },
+		{ code: "interface Value { value?: string; }", filename: "/project/packages/other/src/value.ts", options: [{ sourceRoots: ["/project/src/domain"] }] },
 		{ code: "interface Value { value: Option<string>; }", filename: "/project/packages/flow-state/src/core/api/value.ts" },
 		{ code: "class Value { value: Option<string>; }", filename: "/project/packages/flow-state/src/vnext/value.ts" },
 		{ code: "const value = { optional: undefined };", filename: "/project/packages/flow-state/src/core/api/value.ts" },
 		{
 			code: "interface Value { value?: string; }",
 			filename: "/project/packages/custom/src/value.ts",
-			options: [{ sourceRoots: ["packages/other/src"] }],
+			options: [{ sourceRoots: ["/project/packages/other/src"] }],
 		},
 		{
 			code: "type Identity<T> = T; interface Value<T> { value: Identity<T>; }",
@@ -46,4 +46,9 @@ tester.run("no-optional-domain-properties", noOptionalDomainPropertiesRule, {
 			errors: [{ messageId: "domainProperty" }],
 		},
 	],
+});
+
+tester.run("no-optional-domain-properties-portable-default", noOptionalDomainPropertiesRule, {
+ valid: [],
+ invalid: [{ code: "interface Value { value?: string; }", filename: "/application/src/runtime/service.ts", errors: [{ messageId: "domainProperty" }] }],
 });

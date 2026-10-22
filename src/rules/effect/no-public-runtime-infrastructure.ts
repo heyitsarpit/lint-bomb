@@ -3,7 +3,7 @@ import { defineRule } from "@oxlint/plugins";
 import type { ESTree, SourceCode } from "@oxlint/plugins";
 
 import { isImportedFromEffect } from "../../shared/effect/effect-import.ts";
-import { isPathWithin } from "../../shared/module-path.ts";
+import { configuredPath, isPathWithin } from "../../shared/module-path.ts";
 import { normalizedFilename } from "../../shared/file-scope.ts";
 
 const defaultPropertyNames = ["consumer", "consumerFactory", "mailbox", "queue", "scope"] as const;
@@ -167,13 +167,9 @@ export const noPublicRuntimeInfrastructureRule = defineRule({
 				allowedPathFragments = Array.isArray(rawAllowedPathFragments) && rawAllowedPathFragments.every((fragment): fragment is string => typeof fragment === "string")
 					? rawAllowedPathFragments
 					: [];
-				sourceFile = roots.length === 0 || roots.some((root) => isPathWithin(context.filename, root));
+				sourceFile = rawRoots === undefined || roots.some((root) => isPathWithin(context.filename, root, context.cwd));
 				const normalized = normalizedFilename(context.filename);
-				const matchesFile = (file: string) => {
-					const normalizedFile = normalizedFilename(file);
-					const relativeFile = normalizedFile.startsWith("/") ? normalizedFile.slice(1) : normalizedFile;
-					return normalized.endsWith(`/${relativeFile}`);
-				};
+				const matchesFile = (file: string) => configuredPath(context.filename, context.cwd) === configuredPath(file, context.cwd);
 				allowedBoundary = allowedPathFragments.some((fragment) => normalized.includes(normalizedFilename(fragment))) || allowedFiles.some(matchesFile);
 				propertyNames = new Set(
 					Array.isArray(rawPropertyNames) && rawPropertyNames.every((name): name is string => typeof name === "string")
