@@ -66,6 +66,7 @@ import { noObjectIterationResultCastRule } from "./rules/effect/no-object-iterat
 import { preferEffectNativeTaggedTypesRule } from "./rules/effect/prefer-effect-native-tagged-types.ts";
 import { noPublicRuntimeInfrastructureRule } from "./rules/effect/no-public-runtime-infrastructure.ts";
 import { noServiceShapeParameterExtractionRule } from "./rules/effect/no-service-shape-parameter-extraction.ts";
+import { noModuleLevelMutableStateRule } from "./rules/effect/no-module-level-mutable-state.ts";
 import { noStatefulEffectConstructionRule } from "./rules/effect/no-stateful-effect-construction.ts";
 import { noThrowInEffectGenRule } from "./rules/effect/no-throw-in-effect-gen.ts";
 import { noUnjustifiedEffectTryPromiseRule } from "./rules/effect/no-unjustified-effect-try-promise.ts";
@@ -88,6 +89,7 @@ const lintBombPlugin = eslintCompatPlugin({
 		"no-effect-promise": noEffectPromiseRule,
 		"no-unjustified-effect-try-promise": noUnjustifiedEffectTryPromiseRule,
 		"no-effect-runner-in-domain": noEffectRunnerInDomainRule,
+		"no-module-level-mutable-state": noModuleLevelMutableStateRule,
 		"no-stateful-effect-construction": noStatefulEffectConstructionRule,
 		"no-eager-stateful-effect-succeed": noEagerStatefulEffectSucceedRule,
 		"no-expected-failure-as-defect": noExpectedFailureAsDefectRule,

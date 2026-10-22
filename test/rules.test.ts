@@ -15,6 +15,7 @@ import "../src/rules/effect/no-object-iteration-result-cast.test.ts";
 import "../src/rules/effect/prefer-effect-native-tagged-types.test.ts";
 import "../src/rules/effect/no-public-runtime-infrastructure.test.ts";
 import "../src/rules/effect/no-service-shape-parameter-extraction.test.ts";
+import "../src/rules/effect/no-module-level-mutable-state.test.ts";
 import "../src/rules/effect/no-stateful-effect-construction.test.ts";
 import "../src/rules/effect/no-throw-in-effect-gen.test.ts";
 import "../src/rules/effect/no-unjustified-effect-try-promise.test.ts";
