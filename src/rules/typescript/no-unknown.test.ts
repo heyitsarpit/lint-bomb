@@ -50,6 +50,47 @@ tester.run("no-unknown", noUnknownRule, {
 			},
 		`// FLOW_STATE_ALLOW_UNKNOWN: heterogeneous registry storage.
 type Entry = { value: unknown };`,
+		{
+			code: `import { Schema as S } from "effect";
+type Profile = { username: string };
+const ProfileSchema = S.Struct({ username: S.String });
+const isProfile = (value: unknown): value is Profile => (S.is(ProfileSchema)(value) as boolean);`,
+			filename: "/project/packages/app/src/profile.ts",
+			options: [{ admissionFiles: ["/project/packages/app/src/profile.ts"] }],
+		},
+		{
+			code: `import * as Effect from "effect";
+type Profile = { username: string };
+const ProfileSchema = Effect.Schema.Struct({ username: Effect.Schema.String });
+const isProfileSchema = Effect.Schema.is(ProfileSchema);
+function isProfile(value: unknown): value is Profile { return isProfileSchema(value); }`,
+			filename: "/project/packages/app/src/profile.ts",
+			options: [{ admissionFiles: ["/project/packages/app/src/profile.ts"] }],
+		},
+		{
+			code: `import { Schema } from "effect";
+type Profile = { username: string };
+const ProfileSchema = Schema.Struct({ username: Schema.String });
+function assertProfile(value: unknown): asserts value is Profile { Schema.asserts(ProfileSchema, value); }`,
+			filename: "/project/packages/app/src/profile.ts",
+			options: [{ admissionFiles: ["/project/packages/app/src/profile.ts"] }],
+		},
+		{
+			code: `type Profile = { username: string };
+function isProfile(value: Profile): value is Profile { return true; }`,
+			filename: "/project/packages/app/src/profile.ts",
+			options: [{ admissionFiles: ["/project/packages/app/src/profile.ts"] }],
+		},
+		{
+			code: "function isProfile(value: unknown): value is object { return true; }",
+			filename: "/project/packages/other/src/profile.ts",
+			options: [{ admissionRoots: ["/project/packages/app/src"] }],
+		},
+		{
+			code: "const isProfile = (value: any): value is object => true;",
+			filename: "/project/packages/app/src/profile.ts",
+			options: [{ admissionFiles: ["/project/packages/app/src/profile.ts"], reportAnyAdmissionPredicates: false }],
+		},
 	],
 	invalid: [
 		{ code: "type Box = { value: unknown };", errors: [{ messageId: "unknown" }] },
@@ -78,6 +119,108 @@ type Entry = { value: unknown };`,
 			code: `// FLOW_STATE_ALLOW_UNKNOWN: not attached
 
 type Entry = { value: unknown };`,
+			errors: [{ messageId: "unknown" }],
+		},
+		{
+			code: `type Profile = { username: string };
+const isProfile = (value: unknown): value is Profile =>
+	typeof value === "object" && value !== null && "username" in value;`,
+			filename: "/project/packages/app/src/profile.ts",
+			options: [{ admissionRoots: ["/project/packages/app/src"] }],
+			errors: [{
+				message: "This configured admission function manually asserts a domain type from unknown input. Define the admission contract with Schema and use its decoder.",
+			}],
+		},
+		{
+			code: `import { Schema } from "effect";
+type Profile = { username: string };
+const ProfileSchema = Schema.Struct({ username: Schema.String });
+function isProfile(value: unknown): value is Profile {
+	const Schema = { is: (_schema: object) => (_value: object) => true };
+	return Schema.is(ProfileSchema)(value);
+}`,
+			filename: "/project/packages/app/src/profile.ts",
+			options: [{ admissionFiles: ["/project/packages/app/src/profile.ts"] }],
+			errors: [{ messageId: "admission" }],
+		},
+		{
+			code: `import { Schema } from "./schema.ts";
+type Profile = { username: string };
+function isProfile(value: unknown): value is Profile { return Schema.is(Profile)(value); }`,
+			filename: "/project/packages/app/src/profile.ts",
+			options: [{ admissionFiles: ["/project/packages/app/src/profile.ts"] }],
+			errors: [{ messageId: "admission" }],
+		},
+		{
+			code: `import { Schema } from "effect";
+type Profile = { username: string };
+const ProfileSchema = Schema.Struct({ username: Schema.String });
+const isProfile = (value: unknown): value is Profile => Schema.is(ProfileSchema)(value) && "username" in value;`,
+			filename: "/project/packages/app/src/profile.ts",
+			options: [{ admissionFiles: ["/project/packages/app/src/profile.ts"] }],
+			errors: [{ messageId: "admission" }],
+		},
+		{
+			code: `type Profile = { username: string };
+function isMarker(value: unknown, marker: string): marker is string { return true; }`,
+			filename: "/project/packages/app/src/profile.ts",
+			options: [{ admissionFiles: ["/project/packages/app/src/profile.ts"] }],
+			errors: [{ messageId: "unknown" }],
+		},
+		{
+			code: `type Profile = { username: string };
+function assertProfile(value: unknown): asserts value is Profile { if (!value) throw new Error(); }`,
+			filename: "/project/packages/app/src/profile.ts",
+			options: [{ admissionFiles: ["/project/packages/app/src/profile.ts"] }],
+			errors: [{ messageId: "admission" }],
+		},
+		{
+			code: `import { Schema } from "effect";
+type Profile = { username: string };
+const ProfileSchema = Schema.Struct({ username: Schema.String });
+function assertProfile(value: unknown): asserts value is Profile {
+	const Schema = { asserts: (_schema: object, _value: object) => undefined };
+	Schema.asserts(ProfileSchema, value);
+}`,
+			filename: "/project/packages/app/src/profile.ts",
+			options: [{ admissionFiles: ["/project/packages/app/src/profile.ts"] }],
+			errors: [{ messageId: "admission" }],
+		},
+		{
+			code: `import { Schema } from "effect";
+type Profile = { username: string };
+const ProfileSchema = Schema.Struct({ username: Schema.String });
+function assertProfile(value: unknown, other: object): asserts value is Profile {
+	Schema.asserts(ProfileSchema, other);
+}`,
+			filename: "/project/packages/app/src/profile.ts",
+			options: [{ admissionFiles: ["/project/packages/app/src/profile.ts"] }],
+			errors: [{ messageId: "admission" }],
+		},
+		{
+			code: `type Profile = { username: string };
+	type ProfileGuard = (value: unknown) => value is Profile;`,
+			filename: "/project/packages/app/src/profile.ts",
+			options: [{ admissionFiles: ["/project/packages/app/src/profile.ts"] }],
+			errors: [{ messageId: "admission" }],
+		},
+		{
+			code: `type Profile = { username: string };
+	interface ProfileGuards { is(value: unknown): value is Profile; }`,
+			filename: "/project/packages/app/src/profile.ts",
+			options: [{ admissionFiles: ["/project/packages/app/src/profile.ts"] }],
+			errors: [{ messageId: "admission" }],
+		},
+		{
+			code: "function isProfile(value: any): value is object { return true; }",
+			filename: "/project/packages/app/src/profile.ts",
+			options: [{ admissionFiles: ["/project/packages/app/src/profile.ts"] }],
+			errors: [{ messageId: "admission" }],
+		},
+		{
+			code: `class ProfileGuard { isProfile(this: unknown): this is object { return true; } }`,
+			filename: "/project/packages/app/src/profile.ts",
+			options: [{ admissionFiles: ["/project/packages/app/src/profile.ts"] }],
 			errors: [{ messageId: "unknown" }],
 		},
 	],
