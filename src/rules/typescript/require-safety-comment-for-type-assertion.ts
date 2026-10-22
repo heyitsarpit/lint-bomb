@@ -21,17 +21,23 @@ function isConstAssertion(node: TypeAssertion): boolean {
   );
 }
 
+function hasSafetyJustificationBefore(sourceCode: SourceCode, owner: ESTree.Node, assertion: TypeAssertion): boolean {
+  return sourceCode.getCommentsBefore(owner).some((comment) => {
+    const text = comment.value.replace(/^\s*\* ?/gmu, "");
+    return comment.end <= assertion.start && /(?:^|[^\p{L}\p{N}_])SAFETY\s*:\s*\S/u.test(text);
+  });
+}
+
 function hasSafetyComment(sourceCode: SourceCode, node: TypeAssertion): boolean {
   let current: ESTree.Node = node;
   while (true) {
-    if (
-      sourceCode
-        .getCommentsBefore(current)
-        .some((comment) => comment.end <= node.start && /\bSAFETY\s*:/u.test(comment.value))
-    ) {
-      return true;
+    if (hasSafetyJustificationBefore(sourceCode, current, node)) return true;
+    if (commentOwnerKinds.has(current.type)) {
+      const owner = current.parent;
+      return owner.type === "ExportNamedDeclaration" && owner.declaration === current &&
+        hasSafetyJustificationBefore(sourceCode, owner, node);
     }
-    if (commentOwnerKinds.has(current.type) || current.parent.type === "Program") return false;
+    if (current.parent.type === "Program") return false;
     current = current.parent;
   }
 }
