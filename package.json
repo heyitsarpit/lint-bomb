@@ -12,6 +12,7 @@
     "dist/",
     "LICENSE",
     "README.md",
+    "RULES.md",
     "src/vendor/eslint-stylistic/LICENSE",
     "src/vendor/eslint-stylistic/UPSTREAM.md"
   ],

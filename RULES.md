@@ -1,12 +1,9 @@
 # Rules
 
-Rule targets and messages, including implemented admission, module-state and tagged-model changes.
-Captured native-collection mutation is covered by the construction warning; discarded-Effect detection remains proposed.
+Each section gives a practical prescription, a failing target, and the shipped diagnostic text.
+Configure path-scoped rules for the boundaries in your repository.
 
-Prescriptions follow [the examples](examples/). All 71 rule prescriptions are approved;
-their documented and shipped messages are aligned. Both construction-timing checks are narrowed
-and configured as warnings in the example application.
-Deviation notes distinguish documented messages from shipped diagnostics in `src/rules/`.
+Prescriptions follow the [examples](examples/) and [style reference](STYLE.md).
 
 ## no-anonymous-default-export
 
@@ -15,17 +12,13 @@ Deviation notes distinguish documented messages from shipped diagnostics in `src
 Give exported behavior a meaningful name. Use a named export or named default declaration so
 consumers can identify the boundary.
 
-**Message deviation:** None. The approved prescription and both messages are aligned.
-
-**Target**
-
-File: `/project/packages/demo/src/value.ts`.
+**Failing target**
 
 ```ts
 export default () => 1;
 ```
 
-**Message**
+**Shipped message**
 
 Give this export a meaningful name. Use a named export or named default declaration so consumers can identify the operation or value.
 
@@ -37,15 +30,13 @@ Use Array.from(iterable, callback) when mapping can happen during collection wit
 behavior. Materialize first when mapping depends on the completed array or the original iteration
 order of effects.
 
-**Message deviation:** None. The approved prescription and both messages are aligned.
-
-**Target**
+**Failing target**
 
 ```ts
 const values = Array.from(iterable).map(callback);
 ```
 
-**Message**
+**Shipped message**
 
 Use Array.from(iterable, callback) to map during collection when behavior is preserved. Retain the separate .map when its callback needs the completed array or when mapping during iteration would change observable effects.
 
@@ -56,15 +47,13 @@ Use Array.from(iterable, callback) to map during collection when behavior is pre
 Preserve the relationship between the callback input and the values its caller may supply. Declare a
 normal function type instead of bypassing parameter checking with an indexed method signature.
 
-**Message deviation:** None. The approved prescription and both messages are aligned.
-
-**Target**
+**Failing target**
 
 ```ts
 type Callback<A, B> = { bivarianceHack(args: A): B }["bivarianceHack"];
 ```
 
-**Message**
+**Shipped message**
 
 This bivarianceHack bypasses safe callback parameter checking. Declare a normal function type so the callback's accepted inputs remain consistent with the values its caller supplies.
 
@@ -76,15 +65,13 @@ Preserve type evidence through the transformation instead of erasing and asserti
 inference or generic relationships. For external input, derive the admitted type from its Schema and
 decode at admission.
 
-**Message deviation:** None. The approved prescription and both messages are aligned.
-
-**Target**
+**Failing target**
 
 ```ts
 const value = input as const as string;
 ```
 
-**Message**
+**Shipped message**
 
 This assertion chain replaces type evidence with assertions. Preserve the inferred type or generic relationship; for external input, derive the admitted type from its Schema and decode once at admission.
 
@@ -96,15 +83,13 @@ Make collection selection visible through complete branches or explicit insertio
 collection. Keep evaluation order and element order unchanged. This is a readability convention, not
 proof that conditional spread is incorrect.
 
-**Message deviation:** None. The approved prescription and both messages are aligned.
-
-**Target**
+**Failing target**
 
 ```ts
 const values = [...(condition ? [] : [enabled])];
 ```
 
-**Message**
+**Shipped message**
 
 Make this conditional collection selection explicit. Build the complete branch or insert into a fresh local collection, preserving evaluation order and element order.
 
@@ -116,15 +101,13 @@ Construct a complete value for each alternative. Model meaningful states with th
 use Option for independent domain absence. Preserve omission when an external protocol distinguishes
 it from a present field.
 
-**Message deviation:** None. The approved prescription and both messages are aligned.
-
-**Target**
+**Failing target**
 
 ```ts
 const value = { ...(condition ? {} : { enabled: true }) };
 ```
 
-**Message**
+**Shipped message**
 
 Build complete object alternatives in explicit branches. For domain data, use Data.TaggedEnum for trusted state variants, Schema-owned variants at admission, or Option for independent absence. Preserve wire omission when the protocol distinguishes it from a present field.
 
@@ -136,16 +119,14 @@ Use Effect.as for a constant success replacement and Effect.asVoid to discard su
 Effect.map for pure value-dependent transformations and Effect.flatMap for choosing subsequent
 Effects.
 
-**Message deviation:** None. The approved prescription and both messages are aligned.
-
-**Target**
+**Failing target**
 
 ```ts
 import { Effect } from "effect";
 Effect.flatMap(() => Effect.succeed(false));
 ```
 
-**Message**
+**Shipped message**
 
 This flatMap ignores its input and returns a constant success. Use Effect.as(value) to replace success, or Effect.asVoid when deliberately discarding it. Keep Effect.map for pure value-dependent transformations and Effect.flatMap for choosing subsequent Effects.
 
@@ -157,16 +138,14 @@ Declare an injectable capability with Context.Service<Self, Contract> and an exp
 contract. Supply implementations through Layers. Keep operation payloads as arguments and pure
 transformations as plain functions.
 
-**Message deviation:** None. The approved prescription and both messages are aligned.
-
-**Target**
+**Failing target**
 
 ```ts
 import { Context } from "effect";
 Context.Tag("Service");
 ```
 
-**Message**
+**Shipped message**
 
 Declare the capability with Effect v4 Context.Service<Self, Contract>()("ServiceId") and provide its implementation through a Layer. Keep operation payloads as arguments and pure transformations as plain functions.
 
@@ -177,18 +156,16 @@ Declare the capability with Effect v4 Context.Service<Self, Contract>()("Service
 Read configuration at application composition or Service construction through Config and
 ConfigProvider. Reuse Schema constraints with Config.schema. Pass typed settings inward or capture
 them in the owning Service Layer.
+Alias analysis follows lexical writes and treats conditional process aliases as possible reads.
+It does not infer assignments performed by called helper functions.
 
-**Message deviation:** None. The approved prescription and both messages are aligned.
-
-**Target**
-
-File: `/project/packages/flow-state/src/value.ts`.
+**Failing target**
 
 ```ts
 const value = process.env.VALUE;
 ```
 
-**Message**
+**Shipped message**
 
 Load validated configuration through Config and ConfigProvider at application composition or configured Service construction. Reuse Schema constraints with Config.schema, then pass typed settings inward or capture them in the owning Service Layer instead of reading process.env in domain code.
 
@@ -200,20 +177,19 @@ Keep execution-time mutation inside the owner's Effect-native operation or Effec
 This warning detects direct assignments and increments to captured or parameter bindings inside
 Effect.succeed arguments. It skips local builders, tests, and recognized execution callbacks.
 It does not infer mutation from helper calls, collection methods, or unsafe method names.
-Callback exemptions cover inline Effect.gen/fn/fnUntraced/fnUntracedEager bodies and
-Effect.sync/suspend/map/flatMap/tap/andThen callbacks. Other execution contexts are not resolved.
+Callback exemptions cover inline Effect.gen/fn/fnUntraced bodies and
+Effect.sync/suspend/map/flatMap/tap/andThen callbacks. Effect.fnUntracedEager is not exempt:
+its synchronous prefix executes when called. Other execution contexts are not resolved.
 Consumer configuration controls severity; the example application selects warn.
 
-**Message deviation:** None. The approved prescription and both messages are aligned.
-
-**Target**
+**Failing target**
 
 ```ts
 import { Effect } from "effect";
 const increment = (state: { count: number }) => Effect.succeed(++state.count);
 ```
 
-**Message**
+**Shipped message**
 
 This Effect.succeed argument writes to captured or parameter state during argument evaluation. For execution-time mutation, use the owner's Effect-native operation or Effect.sync so each execution performs the change. Pure construction can remain in Effect.succeed.
 
@@ -225,16 +201,14 @@ Prefer an Effect-native dependency. Adapt an unavoidable foreign Promise once wi
 Effect.tryPromise, translating rejection into the adapter contract. Keep subsequent domain
 composition Effect-native.
 
-**Message deviation:** None. The approved prescription and both messages are aligned.
-
-**Target**
+**Failing target**
 
 ```ts
 import { Effect } from "effect";
 Effect.promise(() => Promise.resolve(1));
 ```
 
-**Message**
+**Shipped message**
 
 Effect.promise is forbidden. Make the operation Effect-native; use Effect.tryPromise({ try, catch }) only for unavoidable Promise interop.
 
@@ -245,10 +219,10 @@ Effect.promise is forbidden. Make the operation Effect-native; use Effect.tryPro
 When a decision depends on current shared state, read, decide, and publish together through
 Ref.modify. Use Ref.update for a pure state-only transition. Keep external effects outside the
 transition, as the reservation owner does in [booking.ts](examples/booking.ts).
+Detection correlates lexical Ref bindings and straight-line aliases. Conditional writes make
+alias identity uncertain; assignments inside called helpers are not analyzed.
 
-**Message deviation:** None. The approved prescription and both messages are aligned.
-
-**Target**
+**Failing target**
 
 ```ts
 import { Effect, Ref } from "effect";
@@ -260,7 +234,7 @@ const increment = (state: Ref.Ref<number>) =>
   });
 ```
 
-**Message**
+**Shipped message**
 
 This Ref.set follows a separate Ref.get on the same Ref. If the decision depends on that read, publish it atomically with Ref.update for a state-only transition or Ref.modify when returning a result. Keep external effects outside the transition; preserve any intentional separate observations or existing synchronization.
 
@@ -272,13 +246,7 @@ Return composable Effects from domain boundaries and yield them inside existing 
 dependencies through Layers. Execute the assembled program at its host boundary; own and dispose a
 ManagedRuntime when the host needs repeated calls.
 
-**Message deviation:** None. The approved prescription and both messages are aligned.
-
-**Target**
-
-File: `/project/packages/flow-state/src/core/orchestrator/orchestrator-system.ts`.
-
-Rule options: `[{"allowedFiles":["/project/packages/flow-state/src/core/orchestrator/orchestrator-system.ts"]}]`.
+**Failing target**
 
 ```ts
 import { Effect } from "effect";
@@ -287,7 +255,7 @@ Effect.gen(function* () {
 });
 ```
 
-**Messages**
+**Shipped messages**
 
 Return this Effect to the caller and compose dependencies through Layers. Execute the assembled program only at its configured host boundary; when the host needs repeated calls, own and dispose its ManagedRuntime there.
 
@@ -299,19 +267,18 @@ Yield this Effect instead of starting another runtime inside the workflow. Prese
 
 Construct an empty Context with Context.empty. Use capability-aware Context construction for
 populated contexts; reserve unsafe construction for an adapter with an established map contract.
+Context retains the supplied map, so do not mutate it after construction.
 
-**Message deviation:** None. The approved prescription and both messages are aligned.
-
-**Target**
+**Failing target**
 
 ```ts
 import { Context } from "effect";
 Context.makeUnsafe(new Map());
 ```
 
-**Message**
+**Shipped message**
 
-Use Context.empty() for an empty context. For populated contexts, prefer typed Context.make or Context.add; reserve Context.makeUnsafe for a documented adapter whose map contract is already established.
+Use Context.empty() for an empty context. Context.makeUnsafe retains the supplied Map as its base; do not mutate the map after construction. For populated contexts, prefer typed Context.make or Context.add; reserve Context.makeUnsafe for a documented adapter whose map contract is already established.
 
 ## no-escape-hatch-assertion
 
@@ -321,15 +288,13 @@ Keep precise inferred types, generic relationships, and named protocols. Decode 
 data through Schema. Isolate unavoidable erasure in a documented adapter; do not revalidate trusted
 values merely to eliminate a cast.
 
-**Message deviation:** None. The approved prescription and both messages are aligned.
-
-**Target**
+**Failing target**
 
 ```ts
 const value = input as any;
 ```
 
-**Message**
+**Shipped message**
 
 This assertion erases type evidence. Preserve the inferred type, generic relationship, or named protocol. Decode unknown external data with Schema at admission, and isolate unavoidable erasure in a documented adapter. Do not revalidate trusted values merely to remove a cast.
 
@@ -339,13 +304,10 @@ This assertion erases type evidence. Preserve the inferred type, generic relatio
 
 Simplify decisions or extract a boundary that owns a coherent concern, invariant, or reusable
 transformation. Keep ordering and workflow policy visible at composition. Preserve related state
-transitions together; do not extract helpers solely to reduce the metric.
+transitions together; do not extract helpers solely to reduce the metric. The default threshold is
+15 with at least 3 branching constructs; this example uses threshold 2.
 
-**Message deviation:** None. The approved prescription and both messages are aligned.
-
-**Target**
-
-Rule options: `[{"threshold":2,"minimumBranches":3}]`.
+**Failing target**
 
 ```ts
 function configured(value) {
@@ -355,7 +317,7 @@ function configured(value) {
 }
 ```
 
-**Message**
+**Shipped message**
 
 Function `{{name}}` has cognitive complexity {{complexity}} (threshold {{threshold}}). Simplify decisions or extract a boundary with a coherent responsibility. Keep ordering and workflow policy visible, preserve failure behavior and related state transitions, and do not add helpers solely to reduce the score.
 
@@ -363,15 +325,15 @@ Function `{{name}}` has cognitive complexity {{complexity}} (threshold {{thresho
 
 ### Prescription
 
-Make the required test observation unavoidable. Assert the expected outcome before inspecting its
-case-specific fields. If conditional observations are intentional, assert their required count or
-occurrence.
+Make required observations unavoidable. Assert the expected outcome before inspecting
+case-specific fields. For an intentional conditional assertion, use a literal `expect.assertions(N)`
+only when N matches the recognized assertion count and each assertion site is directly in the test
+callback and structurally runs at most once. `expect.hasAssertions()` does not prove the branch ran;
+this is a syntax check, not a runtime-path proof.
 
-**Message deviation:** None. The approved prescription and both messages are aligned.
+**Failing target**
 
-**Target**
-
-File: `/project/src/example.test.ts`.
+File: `src/example.test.ts`.
 
 ```ts
 test("works", () => {
@@ -379,30 +341,29 @@ test("works", () => {
 });
 ```
 
-**Message**
+**Shipped message**
 
-This test's assertions are conditional and may never run. Assert the expected outcome unconditionally before inspecting case-specific fields. For intentional conditional observations, assert their required count or occurrence; an unrelated assertion does not prove the intended observation happened.
+This assertion is conditional and may never run. Assert its expected outcome unconditionally before inspecting case-specific fields. For an intentional conditional assertion, expect.assertions(N) is accepted only when N matches the recognized assertion count and every assertion site can run at most once; expect.hasAssertions() does not prove this branch ran.
 
 ## no-explicit-any
 
 ### Prescription
 
 Preserve the value contract with a generic, inferred type, or named protocol. Keep unknown at
-external admission and decode with Schema. Confine necessary type erasure to a documented adapter.
+external admission and decode with Schema. Confine necessary type erasure to a documented adapter;
+the adapter still needs a scoped rule suppression.
 
-**Message deviation:** None. The approved prescription and both messages are aligned.
+**Failing target**
 
-**Target**
-
-File: `/project/src/domain.ts`.
+File: `src/domain.ts`.
 
 ```ts
 const value: any = 1;
 ```
 
-**Message**
+**Shipped message**
 
-This explicit any erases the value contract. Preserve a generic, inferred type, or named protocol. Keep unknown at a genuine external admission boundary and decode with Schema before passing values downstream. Confine unavoidable erasure to a documented adapter.
+This explicit any erases the value contract. Preserve a generic, inferred type, or named protocol. Keep unknown at a genuine external admission boundary and decode with Schema before passing values downstream. Confine unavoidable erasure to a documented adapter; use a narrow, reasoned suppression when necessary, because a name or documentation alone does not exempt this check.
 
 ## no-for-each
 
@@ -411,19 +372,18 @@ This explicit any erases the value contract. Preserve a generic, inferred type, 
 Use for...of for imperative iteration or Effect.forEach with an explicit concurrency policy for
 Effectful traversal. Native .forEach discards callback results and does not await asynchronous work.
 Returning an Effect from its callback does not execute it. The blanket ban is a preventive style
-convention; synchronous .forEach is valid, and this detector does not prove asynchronous misuse.
+convention. This syntax matcher also reports custom methods named .forEach, where the native-method
+explanation may not apply.
 
-**Message deviation:** None. The approved prescription and both messages are aligned.
-
-**Target**
+**Failing target**
 
 ```ts
 items.forEach((item) => consume(item));
 ```
 
-**Message**
+**Shipped message**
 
-Use for...of for imperative iteration or Effect.forEach with an explicit concurrency policy for Effectful traversal. Native .forEach discards callback results and does not await asynchronous work; returning an Effect does not execute it.
+This rule flags member calls named .forEach; inspect the receiver before applying native Array.forEach advice. Native Array.prototype.forEach discards callback results and does not await asynchronous work; returning an Effect does not execute it. Use for...of for imperative iteration or Effect.forEach with an explicit concurrency policy for Effectful traversal.
 
 ## no-generic-utility-module
 
@@ -434,17 +394,15 @@ many consumers reuse it. Put genuinely generic reused functions in focused share
 library operations first. Keep small private helpers with their consumer. Do not duplicate functions,
 create a Service, or create a file per helper merely to avoid a utility filename.
 
-**Message deviation:** None. The approved prescription and both messages are aligned.
+**Failing target**
 
-**Target**
-
-File: `/project/packages/demo/src/utils.ts`.
+File: `src/utils.ts`.
 
 ```ts
 export const parseValue = () => 1;
 ```
 
-**Message**
+**Shipped message**
 
 Name this module after its coherent responsibility. Keep domain knowledge with its domain; put genuinely generic, reused functions in focused shared modules. Reuse existing library operations first, and do not duplicate functions or create a file per helper merely to avoid a utility filename.
 
@@ -454,13 +412,12 @@ Name this module after its coherent responsibility. Keep domain knowledge with i
 
 Review whether operations serve one cohesive capability. Split independent authority or lifetimes
 into explicit Service contracts and compose their Layers. Keep operations together when their shared
-invariants require one owner.
+invariants require one owner. The threshold counts every member, so treat it as a review prompt, not
+proof that a contract lacks cohesion.
 
-**Message deviation:** None. The approved prescription and both messages are aligned.
+**Failing target**
 
-**Target**
-
-File: `/project/packages/demo/src/service.ts`.
+File: `src/service.ts`.
 
 ```ts
 interface LargeService {
@@ -484,9 +441,9 @@ interface LargeService {
 }
 ```
 
-**Message**
+**Shipped message**
 
-`{{name}}` has {{members}} members. Review whether these operations serve one cohesive capability. Split independent authority or lifetimes into explicit contracts and compose Service Layers where appropriate; keep operations together when shared invariants require one owner. Member count alone does not justify a split.
+`{{name}}` has {{members}} type members, including properties, methods, and signatures. Review whether this service-like contract groups one cohesive capability. Split independent authority or lifetimes into explicit contracts and compose Service Layers where appropriate; keep operations together when shared invariants require one owner. Member count alone does not justify a split.
 
 ## no-implicit-effect-concurrency
 
@@ -496,16 +453,14 @@ Choose traversal concurrency explicitly at the composition site. Use 1 for seria
 finite budget for bounded parallel work, or unbounded only as a deliberate application policy. State
 ownership must enforce correctness independently of that choice.
 
-**Message deviation:** None. The approved prescription and both messages are aligned.
-
-**Target**
+**Failing target**
 
 ```ts
 import { Effect } from "effect";
 Effect.all(items);
 ```
 
-**Message**
+**Shipped message**
 
 Effect.{{method}} runs sequentially by default. Choose an explicit concurrency policy at this composition site: 1 for serial execution, a finite budget for bounded parallel work, or "unbounded" when deliberate. This rule checks explicitness; state ownership must enforce correctness independently of concurrency.
 
@@ -516,17 +471,13 @@ Effect.{{method}} runs sequentially by default. Choose an explicit concurrency p
 Declare reusable type dependencies with named import type declarations. Keep the dependency visible
 at module scope. Preserve declaration-file and generated-code exceptions.
 
-**Message deviation:** None. The approved prescription and both messages are aligned.
-
-**Target**
-
-File: `/project/src/domain.ts`.
+**Failing target**
 
 ```ts
 type Snapshot = import("../api/types.js").FlowResourceSnapshot;
 ```
 
-**Message**
+**Shipped message**
 
 Replace this inline import type query with a named `import type` declaration. Declaration and generated files are exempt.
 
@@ -536,22 +487,20 @@ Replace this inline import type query with a named `import type` declaration. De
 
 Keep configured dependency direction explicit. Core consumers depend on the required protocol or
 capability contract; application composition selects implementations. Use Layer wiring for Effect
-Services without inventing Services for pure values.
+Services without inventing Services for pure values. Configure nonempty source and forbidden roots;
+the rule has no implicit architecture boundary. Overlapping profiles apply all matching
+forbidden-root constraints; profile order does not change enforcement.
 
-**Message deviation:** None. The approved prescription and both messages are aligned.
+**Failing target**
 
-**Target**
-
-File: `/project/packages/flow-state/src/core/value.ts`.
-
-Rule options: `[{"sourceRoot":"/project/packages/flow-state/src/core","forbiddenRoots":["/project/packages/flow-state/src/cli","/project/packages/flow-state/src/react","/project/packages/flow-state/src/testing","/project/packages/flow-state/src/runtime","/project/packages/flow-state/src/index.ts","/project/packages/flow-state/src/server.ts"]}]`.
+File: `src/core/value.ts`. Configure `sourceRoot: "src/core"` and `forbiddenRoots: ["src/cli"]`.
 
 ```ts
 import { run } from "../cli/run.js";
 void run;
 ```
 
-**Messages**
+**Shipped messages**
 
 Configure explicit nonempty architecture boundaries for this rule; see its options.
 
@@ -566,15 +515,13 @@ to check compatibility without replacing inference. Keep an explicit named contr
 abstraction is intentional; do not replace valid finite-key dictionaries merely because they use
 Record.
 
-**Message deviation:** None. The approved prescription and both messages are aligned.
-
-**Target**
+**Failing target**
 
 ```ts
 const labels: Record<string, string> = { save: "Save" };
 ```
 
-**Message**
+**Shipped message**
 
 The explicit {{target}} type on {{subject}} discards known type evidence. Preserve inference and generic relationships, or check compatibility with satisfies. Keep deliberate named contracts and valid finite-key dictionaries; review whether a broader dictionary is intentionally open before replacing it.
 
@@ -584,15 +531,11 @@ The explicit {{target}} type on {{subject}} discards known type evidence. Preser
 
 Review cohesion and the number of concerns a reader must trace. Split independent responsibilities
 at meaningful boundaries when justified. Keep one invariant owner intact; line count alone does not
-justify more files.
+justify more files. This example uses `productionThreshold: 3`; the default is 500 lines.
 
-**Message deviation:** None. The approved prescription and both messages are aligned.
+**Failing target**
 
-**Target**
-
-File: `/project/packages/demo/src/custom.ts`.
-
-Rule options: `[{"productionThreshold":3}]`.
+File: `src/custom.ts`.
 
 ```ts
 const customValue0 = 0;
@@ -601,7 +544,7 @@ const customValue2 = 2;
 const customValue3 = 3;
 ```
 
-**Message**
+**Shipped message**
 
 This source module is {{lines}} lines long. Review whether its responsibilities remain cohesive and extract independent concerns when justified. Keep related invariants and their owner together; line count alone does not justify arbitrary file splits.
 
@@ -611,20 +554,19 @@ This source module is {{lines}} lines long. Review whether its responsibilities 
 
 Construct the value at declaration or return it from explicit control flow. Let TypeScript establish
 assignment before use rather than suppressing the uninitialized state with a definite-assignment
-assertion.
+assertion. This rule flags suppression of TypeScript's definite-assignment proof; it does not prove
+that a runtime read is uninitialized.
 
-**Message deviation:** None. The approved prescription and both messages are aligned.
-
-**Target**
+**Failing target**
 
 ```ts
 let app!: App;
 app = createApp();
 ```
 
-**Message**
+**Shipped message**
 
-This local definite-assignment assertion hides an uninitialized state. Initialize the variable at its declaration or restructure the control flow so TypeScript can prove assignment.
+This assertion suppresses TypeScript's definite-assignment proof for the local variable; it does not establish whether runtime initialization is safe. Initialize the variable at its declaration or restructure control flow so TypeScript can prove assignment.
 
 ## no-manual-effect-error-tag
 
@@ -634,16 +576,14 @@ Recover selected expected errors with Effect.catchTag or catchTags; use catchRea
 for supported nested reasons. Translate error vocabularies with mapError. Preserve the original
 fallback, failure channels, and interruption behavior.
 
-**Message deviation:** None. The approved prescription and both messages are aligned.
-
-**Target**
+**Failing target**
 
 ```ts
 import { Effect } from "effect";
 Effect.catch((error) => (error._tag === "NotFound" ? recover : fail));
 ```
 
-**Messages**
+**Shipped messages**
 
 Use Effect.catchTag or Effect.catchTags for selective tagged-error recovery. Preserve the existing fallback and failure channels; do not drop recovery for other cases. Use Effect.mapError when translating error vocabulary rather than recovering.
 
@@ -661,16 +601,14 @@ Use Predicate.isTagged for other admitted case tests and Match.value with Match.
 Match.tagsExhaustive for other admitted tagged unions. These guards do not validate unknown payloads.
 Detection covers selected Effect constructors and aliases, not every application-defined variant.
 
-**Message deviation:** None. The approved prescription and both messages are aligned.
-
-**Target**
+**Failing target**
 
 ```ts
 import { Option } from "effect";
 Option.some(1)._tag === "Some";
 ```
 
-**Messages**
+**Shipped messages**
 
 For a case test, use Option.isSome/isNone, Result.isSuccess/isFailure, or Exit.isSuccess/isFailure for those values. For trusted variants use $is from Data.taggedEnum; for Schema-owned variants use .isAnyOf from Schema.TaggedUnion or Schema.toTaggedUnion. Use Predicate.isTagged for other admitted tagged values. These guards do not validate unknown payloads.
 
@@ -683,10 +621,13 @@ Dispatch with Option.match, Result.match, or Exit.match for those values; use $m
 Allocate mutable application instances inside their owning Service Layer. Expose domain operations
 instead of storage handles, and share instances through Layer composition. Keep Service identities,
 lazy Layers, static tables, and private synchronous initialization at module scope when appropriate.
+The initialization exception is limited to private classes with static identifier-keyed methods when
+every reference is a direct call in an initialization-only call graph. Exported or escaping classes,
+instance/computed methods, async/generator methods, and runtime callbacks remain reports. The
+diagnostic does not prove every reported helper is an application operation. Configure `sourceRoots`
+or `applicationFiles`; without an inclusion scope, this rule is inactive.
 
-**Message deviation:** None. The approved prescription and both messages are aligned.
-
-**Target**
+**Failing target**
 
 Configured Effect application source; module-level application state, whether private or exported.
 
@@ -703,7 +644,7 @@ export const register = (member: Member) =>
   });
 ```
 
-**Message**
+**Shipped message**
 
 This module-level state is mutated by application operations. Allocate it inside its owning Service Layer and expose domain operations.
 
@@ -715,18 +656,16 @@ Test the unchanged consumer and real internal owners. Replace a named external c
 its existing contract; supply an alternative Layer for an Effect Service. Keep test state fresh
 unless shared ownership is intentional.
 
-**Message deviation:** None. The approved prescription and both messages are aligned.
+**Failing target**
 
-**Target**
-
-File: `/project/src/example.test.ts`.
+File: `src/example.test.ts`.
 
 ```ts
 import { vi } from "vitest";
 vi.mock("./dependency");
 ```
 
-**Message**
+**Shipped message**
 
 Provide an alternative implementation of a named external dependency through its real contract. For Effect Services, supply an alternative Layer; exercise the unchanged consumer and real internal owners. Keep test state fresh unless sharing is intentional, and do not invent interfaces solely to mock internal functions.
 
@@ -734,24 +673,18 @@ Provide an alternative implementation of a named external dependency through its
 
 ### Prescription
 
-Choose the clearest representation of each decision. Use ordinary if branches or name an
-intermediate decision for simple control flow. For trusted tagged variants, use $match from
-Data.taggedEnum. For Schema-owned variants, use .match from Schema.TaggedUnion or Schema.toTaggedUnion.
-Use Option.match, Result.match, or Exit.match when handling those respective values.
-Use Match.value or Match.type with Match.when when structural patterns or predicate cases read more
-clearly. Finish with Match.exhaustive for complete case handling, or Match.orElse for an intentional
-fallback. Preserve branch laziness and evaluation order; do not invent a model just to remove a
-ternary.
+Use branches or a named intermediate for simple decisions; otherwise use the matcher that owns the
+model: Data.taggedEnum, a Schema tagged union, Option/Result/Exit, or Match. Preserve laziness,
+evaluation order, complete handling, and intentional fallbacks. Do not invent a model just to remove
+a ternary.
 
-**Message deviation:** None. The approved prescription and both messages are aligned.
-
-**Target**
+**Failing target**
 
 ```ts
 const value = (enabled ? first : second) ? one : two;
 ```
 
-**Message**
+**Shipped message**
 
 Replace nested conditional expressions with clear decisions. Use if branches or name an intermediate decision for simple control flow. For trusted tagged variants, use $match from Data.taggedEnum; for Schema-owned variants, use .match from Schema.TaggedUnion or Schema.toTaggedUnion. Use Option.match, Result.match, or Exit.match for those values. Use Match.value/Match.type with Match.when when structural or predicate cases read more clearly. Preserve branch laziness, evaluation order, and intentional fallbacks; require exhaustive handling when the contract covers every case.
 
@@ -765,9 +698,7 @@ can resolve omission before the function body without introducing a domain absen
 nullish annotations and optional parameters remain checked, including annotations on defaulted
 parameters. Do not introduce Option solely to replace a sensible default.
 
-**Message deviation:** None. The approved prescription and both messages are aligned.
-
-**Target**
+**Failing target**
 
 ```ts
 function find(value?: string): string {
@@ -775,7 +706,7 @@ function find(value?: string): string {
 }
 ```
 
-**Message**
+**Shipped message**
 
 Function contract `{{name}}` includes an optional parameter or explicitly nullish type. Use Option for meaningful absence, Result for pure rejection, or Effect's E channel for execution failure. Intentional default parameters are allowed; explicit nullish annotations remain subject to this rule.
 
@@ -787,16 +718,14 @@ Make elapsed units explicit with Duration constructors or unit-tagged duration s
 policy in Schedule and read time through Clock. Use TestClock for deterministic elapsed-time tests;
 unit spelling alone does not establish timing correctness.
 
-**Message deviation:** None. The approved prescription and both messages are aligned.
-
-**Target**
+**Failing target**
 
 ```ts
 import { Effect } from "effect";
 Effect.sleep(100);
 ```
 
-**Message**
+**Shipped message**
 
 Bare numeric durations hide their unit. Use Duration.seconds/millis or a unit-tagged duration string.
 
@@ -807,18 +736,17 @@ Bare numeric durations hide their unit. Use Duration.seconds/millis or a unit-ta
 Keep ordinary internal trusted values plain. At retention and publication boundaries, establish the
 required ownership guarantee through controlled access and appropriate copying. Retain runtime
 freezing when the contract requires it; shallow freeze alone does not isolate nested mutable values.
+The matcher reports references to Object.freeze, including references without a call.
 
-**Message deviation:** None. The approved prescription and both messages are aligned.
-
-**Target**
+**Failing target**
 
 ```ts
 Object.freeze(value);
 ```
 
-**Message**
+**Shipped message**
 
-Review the ownership guarantee behind this Object.freeze call. Remove unnecessary freezing of internal trusted values; retain freezing required by an observable contract. Capture owned representations of retained mutable input and publish detached values when isolation is required. Shallow freezing alone does not protect nested mutable values.
+Review this reference to Object.freeze and any call sites against the owner contract. Remove unnecessary freezing of internal trusted values; retain freezing required by an observable contract. Capture owned representations of retained mutable input and publish detached values when isolation is required. Shallow freezing alone does not protect nested mutable values.
 
 ## no-object-iteration-result-cast
 
@@ -827,19 +755,18 @@ Review the ownership guarantee behind this Object.freeze call. Remove unnecessar
 Preserve established collection value types with typed Record or Struct operations instead of
 recreating them with a cast. Decode external elements only at their actual admission boundary. An
 assertion justified by preserved facts requires a specific safety argument; it does not require
-repeated validation.
+repeated validation. The matcher recognizes selected assertion shapes; it does not compare inferred
+and asserted element types.
 
-**Message deviation:** None. The approved prescription and both messages are aligned.
-
-**Target**
+**Failing target**
 
 ```ts
 const values = Object.values(definition) as EventToken[];
 ```
 
-**Message**
+**Shipped message**
 
-This collection assertion recreates element types after iteration. Use Record.toEntries or Record.values from effect when their inferred types preserve the required relationships, or preserve those relationships in the collection's declared contract. Decode genuinely external elements with Schema at admission; do not revalidate trusted values merely to remove a cast.
+This rule flags a direct cast on Object.entries/values; it does not compare inferred and asserted element types. If the required relationships are missing from inference, use Record.toEntries or Record.values from effect when their inferred types preserve them, or preserve those relationships in the collection's declared contract. Decode genuinely external elements with Schema at admission; do not revalidate trusted values merely to remove a cast.
 
 ## no-object-type
 
@@ -847,13 +774,10 @@ This collection assertion recreates element types after iteration. Use Record.to
 
 Describe the facts consumers actually need through a named protocol or preserved generic
 relationship. Avoid the broad object keyword in configured application contracts. A type name alone
-does not make an equally broad contract useful.
+does not make an equally broad contract useful. If the broad contract is intentional and no
+semantics-preserving protocol is available, keep it with a narrow suppression and reason.
 
-**Message deviation:** None. The approved prescription and both messages are aligned.
-
-**Target**
-
-File: `/project/packages/flow-state-rewrite/src/value.ts`.
+**Failing target**
 
 ```ts
 function read(value: object): object {
@@ -861,7 +785,7 @@ function read(value: object): object {
 }
 ```
 
-**Message**
+**Shipped message**
 
 The TypeScript object type does not describe the facts this consumer needs. Declare the required protocol fields or preserve the input/output relationship with a generic. A pure value needs no state owner, and giving an equally broad type a name does not strengthen its contract.
 
@@ -873,11 +797,7 @@ Use a required Option for independent absence. Put state-specific required field
 variant. Normalize wire omission, null, and undefined through Schema only when they share one
 meaning; preserve distinctions required by the protocol.
 
-**Message deviation:** None. The approved prescription and both messages are aligned.
-
-**Target**
-
-File: `/project/packages/flow-state/src/core/api/value.ts`.
+**Failing target**
 
 ```ts
 interface Value {
@@ -885,7 +805,7 @@ interface Value {
 }
 ```
 
-**Message**
+**Shipped message**
 
 Use a required Option for independent absence. Put state-specific required fields in their variant: Data.TaggedEnum for trusted states or Schema.TaggedUnion for admitted states. Normalize wire omission, null, and undefined with Schema.OptionFromOptionalNullOr only when they mean the same thing; preserve distinctions required by the protocol.
 
@@ -894,21 +814,18 @@ Use a required Option for independent absence. Put state-specific required field
 ### Prescription
 
 Import the owning source module directly from package internals. Keep public entrypoints as consumer
-routes and generated output as build output. Configure package boundaries explicitly.
+routes and generated output as build output. Configure the package name and source boundary; the
+rule has no implicit package identity.
 
-**Message deviation:** None. The approved prescription and both messages are aligned.
+**Failing target**
 
-**Target**
-
-File: `/project/packages/flow-state/src/core/domain.ts`.
-
-Rule options: `[{"packageName":"flow-state","sourceRoot":"/project/packages/flow-state/src"}]`.
+File: `src/domain.ts`. Configure the package name and `sourceRoot: "src"`.
 
 ```ts
-import * as flow from "flow-state";
+import * as packageApi from "@scope/package";
 ```
 
-**Messages**
+**Shipped messages**
 
 Configure explicit nonempty architecture boundaries for this rule; see its options.
 
@@ -920,16 +837,16 @@ Package source must not import built dist output. Import the owning source modul
 
 ### Prescription
 
+**Scope:** Flow State rewrite source only.
+
 Within Flow State's configured diagnostic architecture, extend the canonical Diagnostic
 representation and its owned projectors. Outside that project contract, use domain Data.TaggedError
 values internally and Schema.TaggedError for encoded contracts. Do not impose Diagnostic on generic
 consumers.
 
-**Message deviation:** None. Approved within its existing Flow State-only scope; do not impose Diagnostic on generic consumers.
+**Failing target**
 
-**Target**
-
-File: `/project/packages/flow-state-rewrite/src/feature.ts`.
+File: `src/feature.ts` within the Flow State rewrite source tree.
 
 ```ts
 import { Data, Schema } from "effect";
@@ -937,7 +854,7 @@ class A extends Data.TaggedError("A") {}
 class B extends Schema.TaggedError<B>()("B", {}) {}
 ```
 
-**Message**
+**Shipped message**
 
 Do not define another Flow State error type. Use Diagnostic; add a diagnostic code and owned projector when a new failure needs representation.
 
@@ -949,11 +866,9 @@ Wait for a contract-owned readiness or completion signal, such as Deferred.await
 Effect time with TestClock. Advancing time or yielding a microtask does not independently prove that
 a lifecycle transition occurred.
 
-**Message deviation:** None. The approved prescription and both messages are aligned.
+**Failing target**
 
-**Target**
-
-File: `/project/src/example.test.ts`.
+File: `src/example.test.ts`.
 
 ```ts
 async function flush() {
@@ -961,7 +876,7 @@ async function flush() {
 }
 ```
 
-**Message**
+**Shipped message**
 
 A microtask turn does not prove readiness or completion. Await a contract-owned lifecycle signal, such as Deferred.await. Use TestClock to control elapsed Effect time; advancing time does not independently prove that a lifecycle transition occurred.
 
@@ -971,21 +886,17 @@ A microtask turn does not prove readiness or completion. Await a contract-owned 
 
 Declare public exports explicitly and import their internal owners directly. Keep separate public
 routes independent so internal additions cannot silently expand another route. Configure the actual
-entrypoints explicitly.
+entrypoints explicitly; the rule has no implicit package entrypoint list.
 
-**Message deviation:** None. The approved prescription and both messages are aligned.
+**Failing target**
 
-**Target**
-
-File: `/project/packages/flow-state/src/index.ts`.
-
-Rule options: `[{"sourceRoot":"/project/packages/flow-state/src","entrypoints":["index.ts","react-entry.ts","testing.ts","server.ts","inspect.ts"]}]`.
+File: `src/index.ts`. Configure `sourceRoot: "src"` and list `index.ts` among `entrypoints`.
 
 ```ts
 export * from "./core/api/types.js";
 ```
 
-**Messages**
+**Shipped messages**
 
 Configure explicit nonempty architecture boundaries for this rule; see its options.
 
@@ -1008,11 +919,9 @@ It does not execute an Effect returned by the callback or lift that inner Effect
 Existing Effects keep their requirements through composition; mapError deliberately changes E
 while preserving A and R. Do not run an Effect inside a constructor merely to catch its failure.
 
-**Message deviation:** None. The approved prescription and both messages are aligned.
+**Failing target**
 
-**Target**
-
-File: `/project/packages/flow-state/src/runtime/host.ts`.
+File: `src/runtime/adapter.ts`.
 
 ```ts
 try {
@@ -1022,7 +931,7 @@ try {
 }
 ```
 
-**Message**
+**Shipped message**
 
 Raw try/catch is forbidden here. Use Schema parsers for admission and Result for pure expected rejection. Adapt synchronous foreign exceptions with Effect.try({ try, catch }) and foreign Promise rejections with Effect.tryPromise({ try, catch }). Compose existing Effects directly; use Effect.mapError for error translation and Effect.catchTag/catchTags for selective recovery. Effect.try does not execute a returned Effect or lift its A/E/R channels into the outer Effect.
 
@@ -1034,15 +943,13 @@ Keep internal trusted records plain unless the contract needs immutability. Pres
 readonly guarantees. Protect retained facts through ownership and detached publication where
 required; readonly syntax alone does not provide runtime isolation.
 
-**Message deviation:** None. The approved prescription and both messages are aligned.
-
-**Target**
+**Failing target**
 
 ```ts
 type Value = { readonly value: string };
 ```
 
-**Message**
+**Shipped message**
 
 Review whether this readonly declaration is required by the observable contract. Keep ordinary internal trusted records plain and retain required public readonly guarantees. Protect retained facts through ownership and detached publication where needed; readonly syntax alone does not provide runtime isolation. Do not introduce Data merely to replace readonly spelling.
 
@@ -1054,15 +961,13 @@ Avoid repeatedly copying a growing accumulator. Mutate a fresh local builder bef
 use a collection operation with the required output and traversal semantics. Never mutate
 caller-owned or already-published state merely to remove copies.
 
-**Message deviation:** None. The approved prescription and both messages are aligned.
-
-**Target**
+**Failing target**
 
 ```ts
 items.reduce((acc, item) => ({ ...acc, [item.id]: item }), {});
 ```
 
-**Message**
+**Shipped message**
 
 Repeatedly copying a growing reducer accumulator can cause quadratic work. Mutate a fresh, locally owned builder before publication, or use a collection operation with the required output and traversal semantics. Preserve copying when the initial state is shared or prior versions must remain observable; never mutate caller-owned or published state merely to remove copies.
 
@@ -1074,15 +979,13 @@ Use one readonly representation when the public contract requires it. For ordina
 remove unnecessary qualification under the same ownership policy as no-readonly. Coordinate
 diagnostics so the suggested correction does not trigger a conflicting rule.
 
-**Message deviation:** None. The approved prescription and both messages are aligned.
-
-**Target**
+**Failing target**
 
 ```ts
 type Value = Readonly<{ readonly value: string }>;
 ```
 
-**Message**
+**Shipped message**
 
 This Readonly wrapper duplicates readonly members. If the contract requires readonly, keep one spelling; otherwise use a plain internal record. Preserve public guarantees and configure required readonly contracts as exceptions to the broader readonly review policy rather than removing them to silence another diagnostic.
 
@@ -1094,15 +997,13 @@ Call through a typed function contract so argument and result relationships rema
 unavoidable dynamic dispatch at an explicit adapter. Preserve receiver binding when replacing
 Reflect.apply; a direct unbound call may change behavior.
 
-**Message deviation:** None. The approved prescription and both messages are aligned.
-
-**Target**
+**Failing target**
 
 ```ts
 Reflect.apply(callback, undefined, [value]);
 ```
 
-**Message**
+**Shipped message**
 
 Replace Reflect.apply with a call through a typed function contract, preserving argument and result relationships. Preserve receiver binding: a bare callback call is not equivalent when the original receiver matters. Keep unavoidable dynamic invocation in an explicit adapter with a declared dispatch contract.
 
@@ -1112,17 +1013,16 @@ Replace Reflect.apply with a call through a typed function contract, preserving 
 
 Use typed property access on an established protocol. Decode unknown input at admission; preserve
 generic key/value relationships for trusted dynamic access. Do not revalidate a trusted object
-merely because its key is selected dynamically.
+merely because its key is selected dynamically. If a dynamic read or explicit receiver is essential,
+keep it behind a typed adapter that states its key/value and getter contract.
 
-**Message deviation:** None. The approved prescription and shipped message are aligned.
-
-**Target**
+**Failing target**
 
 ```ts
 Reflect.get(value, key);
 ```
 
-**Message**
+**Shipped message**
 
 Use typed property access that preserves the key/value relationship. Decode external unknown input with Schema at admission and carry that type downstream. If Reflect.get uses an explicit receiver, preserve its getter semantics when redesigning the access.
 
@@ -1130,28 +1030,18 @@ Use typed property access that preserves the key/value relationship. Decode exte
 
 ### Prescription
 
-Keep the runtime typeof ban. Inspect declared and inferred value types, object-property types,
-function-return types, control-flow narrowing, and provenance before choosing a replacement.
-Remove a check when its fact is already established. If admission did not establish a required fact,
-use Schema there and strengthen the protocol passed downstream; consumers reuse that evidence.
+Inspect the declared/inferred type, control-flow narrowing, and admission provenance before choosing
+a replacement. Remove checks for established facts. Establish missing facts with Schema at admission
+and use Predicate guards only for genuine local narrowing; use model-specific matchers for declared
+variants. This syntax rule does not analyze types or prove that validation is missing.
 
-For genuine local narrowing, use Predicate.isString/isNumber/hasProperty. For declared variants,
-use Data.taggedEnum $is/$match, Schema.TaggedUnion or Schema.toTaggedUnion .isAnyOf/.match,
-or Option/Result guards and matchers as appropriate. Do not mechanically replace redundant typeof
-checks with redundant predicates.
-
-The detector bans syntax. Type inspection and tracing admission are repair steps for the agent;
-the rule does not perform TypeScript type analysis or prove that validation is missing.
-
-**Message deviation:** None. The approved prescription and shipped message are aligned.
-
-**Target**
+**Failing target**
 
 ```ts
 const kind = typeof value;
 ```
 
-**Message**
+**Shipped message**
 
 Runtime typeof is disallowed. Inspect declared/inferred value, property and return types, control-flow narrowing, and provenance first; remove checks whose facts are already established. If facts are missing, establish them with Schema at admission and strengthen the downstream protocol. Use Predicate.isString/isNumber/hasProperty only for genuine local narrowing, or the declared tagged model, Option or Result guards/matchers for their own variants.
 
@@ -1163,9 +1053,7 @@ Declare the capability operation contract explicitly in Context.Service<Self, Co
 Layer implementation satisfy that contract and infer its construction dependencies. Do not recover
 the public contract indirectly from the Service.of constructor machinery.
 
-**Message deviation:** None. The approved prescription and shipped message are aligned.
-
-**Target**
+**Failing target**
 
 ```ts
 import { Context } from "effect";
@@ -1173,7 +1061,7 @@ class Service extends Context.Service<Service>()("Service") {}
 type Value = Parameters<(typeof Service)["of"]>[0];
 ```
 
-**Message**
+**Shipped message**
 
 Declare the capability contract directly in Context.Service<Self, Contract> and let its Layer satisfy it. Do not recover the public contract through Parameters<(typeof Service)["of"]>[0]; infer construction dependencies from the implementation.
 
@@ -1185,15 +1073,13 @@ Declare one Schema.fromJsonString codec for the JSON protocol and derive reusabl
 encoders as needed. Use Effect parsers in workflows or Result parsers for synchronous admission.
 Reuse schema-aware HTTP or storage adapters when they already own decoding.
 
-**Message deviation:** None. The approved prescription and shipped message are aligned.
-
-**Target**
+**Failing target**
 
 ```ts
 const value = JSON.parse(source) as DomainValue;
 ```
 
-**Message**
+**Shipped message**
 
 This JSON.parse path does not establish an admitted domain value. Define a Schema.fromJsonString codec and reuse Schema.decodeEffect or Schema.decodeResult at the JSON boundary. Reuse a schema-aware adapter when it already owns decoding.
 
@@ -1205,15 +1091,13 @@ Name application symbols for their responsibility or protocol meaning. Treat the
 ban as a project convention; a word alone cannot establish duplicated authority or incorrect data
 modeling.
 
-**Message deviation:** None. The approved prescription and shipped message are aligned.
-
-**Target**
+**Failing target**
 
 ```ts
 const shapeValue = 1;
 ```
 
-**Message**
+**Shipped message**
 
 Rename symbol "{{name}}" for its domain role; "shape" describes structure rather than ownership.
 
@@ -1224,10 +1108,10 @@ Rename symbol "{{name}}" for its domain role; "shape" describes structure rather
 Compute derived fields before constructing a complete value. Return one object literal when
 construction does not require observable intermediate mutation. Preserve property precedence and any
 meaningful source-evaluation behavior.
+Detection follows direct construction and reassignment syntax. It does not prove the target's
+identity across conditional assignments or infer mutations performed by called helpers.
 
-**Message deviation:** None. The approved prescription and shipped message are aligned.
-
-**Target**
+**Failing target**
 
 ```ts
 function create() {
@@ -1236,7 +1120,7 @@ function create() {
 }
 ```
 
-**Message**
+**Shipped message**
 
 Compute derived values first and construct one complete object literal when behavior is equivalent. Preserve property overwrite precedence, source evaluation, getter/setter behavior, and any observable intermediate identity.
 
@@ -1253,16 +1137,23 @@ intended execution or Layer lifetime: a fresh Ref does not copy its initial Map.
 This is a warning in the example configuration. It recognizes captured assignments/updates and
 direct mutations of captured bindings initialized with unshadowed native Map, Set, Array, or array
 literals. It excludes fresh same-function builders, reassigned bindings, custom/imported receivers,
-and collection aliases. Effect-return inference is syntactic, not TypeScript checking; helper bodies,
-arbitrary side effects, and intentional timing contracts require review.
+and collection aliases. For Effect.sync and Effect.suspend, stable local const/function callbacks are
+linked when all external reads are direct arguments at recognized deferred positions. Direct
+self-recursion is allowed only with a deferred external root. Other eager calls, escaping or unknown
+uses, reassignment, and exported declarations prevent this exemption.
+Effect-return inference is syntactic, not TypeScript checking; arbitrary helper side effects and
+intentional timing contracts require review.
 
-Recognized deferred callbacks include sync/suspend, selected combinators, gen/fn/fnUntraced.
-fnUntracedEager does not receive that lazy exemption. Assignments and increments inside succeed
-arguments belong to the paired eager-value warning; direct native mutator calls stay in this rule, avoiding duplicates.
+Recognized deferred callbacks include sync/suspend, selected combinators, Effect.gen (including
+its `{ self }` form), Effect.fn, Effect.fnUntraced, the `try` callback of Effect.try, the
+Effect.acquireRelease finalizer, and the use/release callbacks of Effect.acquireUseRelease.
+Effect.fnUntracedEager receives no lazy exemption: only captured writes in its eager prefix are
+reported; that prefix continues across explicit Effect.succeed and Effect.void yields. Branches
+are checked separately, so a yield in one branch does not suppress an eager path through another.
+Necessarily preceding non-success yields stop the eager path. Assignments and increments inside succeed arguments belong to the paired eager-value
+warning; direct native mutator calls stay in this rule.
 
-**Message deviation:** None. The approved prescription and shipped message are aligned.
-
-**Target**
+**Failing target**
 
 Existing detection: captured assignments during Effect construction.
 
@@ -1295,7 +1186,7 @@ const layer = Layer.effect(
 );
 ```
 
-**Message**
+**Shipped message**
 
 Review this captured-state write during Effect construction. For execution-time mutation, use the owner's Effect-native operation, Effect.sync for a synchronous operation, or an executed Effect.gen/Effect.fn generator. Use Effect.suspend for an Effect-producing factory. Keep fresh local builders plain and do not wrap already-lazy constructors such as Deferred.make or Scope.make. Mutable initial values must be allocated in the intended execution or Layer lifetime.
 
@@ -1303,21 +1194,21 @@ Review this captured-state write during Effect construction. For execution-time 
 
 ### Prescription
 
-Keep cleanup failures observable in tests. Await successful cleanup directly; assert an expected
+Keep cleanup failures observable in tests, including JS/TS files in conventional `test/` and
+`tests/` directories. Production `testing/` directories are not included by that convention.
+Await successful cleanup directly; assert an expected
 rejection explicitly. For Effect cleanup, inspect Effect.exit when defects, interruption, or
 combined causes are part of the tested contract.
 
-**Message deviation:** None. The approved prescription and shipped message are aligned.
+**Failing target**
 
-**Target**
-
-File: `/project/src/example.test.ts`.
+File: `src/example.test.ts`.
 
 ```ts
 await runtime.dispose().catch(() => undefined);
 ```
 
-**Message**
+**Shipped message**
 
 This cleanup rejection is converted to success, so the test cannot detect failed cleanup. Await the Promise directly or use assert.rejects for an expected rejection; for Effect cleanup, inspect Effect.exit when the complete Cause matters.
 
@@ -1329,15 +1220,13 @@ Express branch-local work through ordinary control flow or a meaningful named bo
 evaluation lazy and preserve its result; avoid an immediately invoked wrapper whose only role is
 fitting statements into an expression.
 
-**Message deviation:** None. The approved prescription and shipped message are aligned.
-
-**Target**
+**Failing target**
 
 ```ts
 const value = enabled ? (() => buildValue())() : fallback;
 ```
 
-**Message**
+**Shipped message**
 
 Remove a trivial immediately invoked wrapper; otherwise use explicit branches or a meaningful named function. Preserve lazy branch evaluation and the branch result.
 
@@ -1347,11 +1236,11 @@ Remove a trivial immediately invoked wrapper; otherwise use explicit branches or
 
 Represent expected failure with Effect.fail and a declared domain error. Use Effect.die for an
 invariant defect. Native throws become defects outside the typed E channel; they do not inherently
-bypass Effect finalizers.
+bypass Effect finalizers. Detection follows direct workflow execution, local helpers called there,
+immediate IIFEs, and execution callbacks such as Effect.sync. Escaping nested functions and the
+Effect.try try callback are not attributed to the workflow.
 
-**Message deviation:** None. The approved prescription and shipped message are aligned.
-
-**Target**
+**Failing target**
 
 ```ts
 import { Effect } from "effect";
@@ -1360,7 +1249,7 @@ Effect.gen(function* () {
 });
 ```
 
-**Message**
+**Shipped message**
 
 Yield Effect.fail with a tagged error for expected failure, or Effect.die for an invariant defect. Native throw bypasses the typed E channel, but does not inherently bypass Effect finalizers. Compose the Effect without starting a nested runtime.
 
@@ -1372,18 +1261,16 @@ Prefer Effect-native dependencies. At an unavoidable foreign Promise seam, use E
 try, catch }) and document the constraint. Translate rejection into a domain Data.TaggedError, or
 Schema.TaggedError when the error has an encoded contract. Preserve the underlying cause.
 
-**Message deviation:** None. The approved prescription and shipped messages are aligned.
+**Scope:** Flow State policy. Its waiver comment is project-specific.
 
-**Target**
-
-File: `/project/packages/flow-state-rewrite/src/adapter.ts`.
+**Failing target**
 
 ```ts
 import { Effect } from "effect";
 Effect.tryPromise({ try: work, catch: mapError });
 ```
 
-**Messages**
+**Shipped messages**
 
 Prefer an Effect-native dependency. For unavoidable Promise interop, use Effect.tryPromise({ try, catch }) at the foreign adapter and add an adjacent FLOW_STATE_ALLOW_EFFECT_TRY_PROMISE: reason explaining the constraint. Translate rejection into a domain tagged error and preserve its cause.
 
@@ -1395,32 +1282,34 @@ Use Effect.tryPromise({ try, catch }) at the foreign adapter. Translate rejectio
 
 Preserve named protocols and generic relationships inside the application. At configured admission
 boundaries, derive validation and the admitted type from Schema. Keep unknown only where the
-boundary genuinely receives unconstrained data or a documented erasure requires it.
+boundary genuinely receives unconstrained data or a documented erasure requires it. The recognized
+Schema guard exception is limited to supported `Schema.Schema.Type` / `Schema.Type` forms and
+the direct `typeof StableSchema.Type` form, with the target derived from the same stable schema
+binding used by `Schema.is` or `Schema.asserts`. The rule does not verify arbitrary schema/type
+equivalence. The FLOW_STATE_ALLOW_UNKNOWN waiver convention is Flow State-specific.
 
-**Message deviation:** None. The approved prescription and shipped messages are aligned.
-
-**Target**
+**Failing target**
 
 ```ts
 type Box = { value: unknown };
 ```
 
-**Message**
+**Shipped message**
 
-This unknown loses an application contract. Preserve the named type or generic relationship. For external input, decode with Schema at admission and carry the established type downstream. Document intentional erasure with FLOW_STATE_ALLOW_UNKNOWN:.
+This explicit unknown is outside the rule's recognized exceptions. Preserve the named type or generic relationship. External input may remain unknown at its boundary; decode it with Schema before downstream use. Document intentional erasure with FLOW_STATE_ALLOW_UNKNOWN:.
 
-**Target — configured admission**
+**Failing target — configured admission**
 
-The `admissionRoots` / `admissionFiles` options enable this additional diagnostic in `no-unknown`.
+File: `src/admission/profile.ts`. The `admissionRoots` or `admissionFiles` option enables this diagnostic.
 
 ```ts
 type Profile = { name: string };
 const isProfile = (value: unknown): value is Profile => true;
 ```
 
-**Message**
+**Shipped message**
 
-This configured admission function manually asserts a domain type from unknown input. Define the admission contract with Schema and use its decoder.
+This configured admission implementation declares a type predicate for unknown or any input that is not tied to a recognized Schema-derived result. Use a Schema decoder or return a guard derived from the same Schema; this rule checks syntax and does not verify arbitrary schema/type equivalence.
 
 ## no-unmanaged-effect-scope
 
@@ -1431,9 +1320,7 @@ child scope explicitly, register Scope.close with Effect.acquireRelease in its o
 Acquisition syntax alone does not prove that the finalizer closes the correct scope with the
 required Exit.
 
-**Message deviation:** None. The approved prescription and shipped messages are aligned.
-
-**Target**
+**Failing target**
 
 ```ts
 import { Scope } from "effect";
@@ -1443,7 +1330,7 @@ function open() {
 }
 ```
 
-**Message**
+**Shipped message**
 
 Own this Scope.make with Effect.acquireRelease and close it with Scope.close during release. Prefer Effect.scoped when no explicit scope handle is needed.
 
@@ -1455,15 +1342,13 @@ Give dictionary values a concrete named, generic, or Schema-derived contract. Pr
 relationships where required. Admit external payloads before insertion, then let consumers rely on
 those established facts.
 
-**Message deviation:** None. The approved prescription and shipped messages are aligned.
-
-**Target**
+**Failing target**
 
 ```ts
 type Values = Record<string, any>;
 ```
 
-**Message**
+**Shipped message**
 
 This dictionary's {{value}} value type gives callers no concrete value contract. Use an owner/schema-derived value type; parse external payloads before insertion.
 
@@ -1475,11 +1360,7 @@ Use Fiber.join or Fiber.await when the contract requires waiting, and Fiber.inte
 cooperative cancellation. Keep necessary immediate nonblocking runtime inspection at its configured
 host owner. Waiting is not a behavior-preserving replacement for polling.
 
-**Message deviation:** None. The approved prescription and shipped messages are aligned.
-
-**Target**
-
-File: `/project/packages/flow-state/src/core/domain.ts`.
+**Failing target**
 
 ```ts
 import { Fiber } from "effect";
@@ -1487,7 +1368,7 @@ declare const fiber: Fiber.Fiber<number, never>;
 fiber.pollUnsafe();
 ```
 
-**Message**
+**Shipped message**
 
 Fiber.{{method}} is a runtime hook. Use Fiber.await or Fiber.join to wait, and Fiber.interrupt to cancel. Keep required nonblocking runtime inspection at the configured host boundary; waiting is not equivalent to polling.
 
@@ -1499,18 +1380,14 @@ Keep domain execution Effect-native. At a foreign adapter, use object-form Effec
 Promise APIs or Effect.callback for callback registration. Convert Effects to host Promises only at
 the configured host boundary.
 
-**Message deviation:** None. The approved prescription and shipped messages are aligned.
-
-**Target**
-
-File: `/project/packages/flow-state/src/core/domain.ts`.
+**Failing target**
 
 ```ts
 import { Effect } from "effect";
 const value = Promise.resolve(1);
 ```
 
-**Message**
+**Shipped message**
 
 Keep Promise conversion in the foreign adapter: use Effect.tryPromise({ try, catch }) for Promise APIs or Effect.callback for callback APIs. Return Effects through domain code, or move host conversion to its configured boundary.
 
@@ -1522,23 +1399,20 @@ Carry the original inferred type or generic relationship from construction throu
 not widen to a broad container and then assert the original facts back. Decode genuinely unknown
 boundary input once.
 
-**Message deviation:** None. The approved prescription and shipped messages are aligned.
-
-**Target**
+**Failing target**
 
 ```ts
 const erased: any = { id: "x" };
 const value = erased as { id: string };
 ```
 
-**Message**
+**Shipped message**
 
 Binding "{{name}}" discards type evidence and later recreates it with an assertion. Keep the precise type from initialization through use; parse boundary input once.
 
 ## prefer-effect-native-tagged-types
 
-Implemented extension: cover two-state unions in explicitly configured trusted-model files.
-See [the detector contract](proposals/proposed-rules.md#declared-tagged-models-own-trusted-closed-variants-accepted).
+Two-state model checks apply only to trusted-model files explicitly included in the rule options.
 
 ### Prescription
 
@@ -1546,15 +1420,13 @@ Use Data.TaggedEnum and Data.taggedEnum for trusted closed domain cases. Use Res
 success/failure and Exit when a complete Effect outcome is required. Let Schema own admitted or
 encoded variants and derive matching from that same model; do not add a parallel Data enum.
 
-**Message deviation:** None. The approved prescription and shipped messages are aligned.
-
-**Target**
+**Failing target**
 
 ```ts
 type Outcome<Value> = { _tag: "observation"; value: Value } | { _tag: "defect"; error: Error };
 ```
 
-**Messages**
+**Shipped messages**
 
 {{name}} hand-writes success and failure alternatives. Use Result.Result<Success, Failure> for a pure outcome, or Exit for a complete Effect outcome. If this is an admitted or encoded contract, let Schema own its variants.
 
@@ -1569,11 +1441,7 @@ explicit return contracts when they protect a public boundary or resolve an infe
 with a meaningful RETURN_TYPE reason. Do not inline behavior or add casts merely to avoid the
 convention.
 
-**Message deviation:** None. The approved prescription and shipped messages are aligned.
-
-**Target**
-
-File: `/project/packages/flow-state/src/example.ts`.
+**Failing target**
 
 ```ts
 function read(): string {
@@ -1581,7 +1449,7 @@ function read(): string {
 }
 ```
 
-**Message**
+**Shipped message**
 
 Prefer an inferred return type: repeated annotations add maintenance and can hide precise inference. Remove it if the contract is preserved, or add an adjacent // RETURN_TYPE: comment explaining the required contract or inference limitation. Keep meaningful function names; do not inline or add casts just to avoid this warning.
 
@@ -1593,9 +1461,7 @@ Separate declarations and logical statement groups with readable whitespace. Kee
 bindings together and attach comments to their declarations. Treat this as formatting policy without
 adding conceptual layers or helper functions.
 
-**Message deviation:** None. The approved prescription and shipped messages are aligned.
-
-**Target**
+**Failing target**
 
 ```ts
 const a = 1;
@@ -1603,7 +1469,7 @@ const a = 1;
 const b = 2;
 ```
 
-**Messages**
+**Shipped messages**
 
 Unexpected blank line before this statement.
 
@@ -1614,19 +1480,17 @@ Expected blank line before this statement.
 ### Prescription
 
 Prefer constructions and generic relationships that preserve type evidence. When an assertion is
-unavoidable, state the specific established invariant in an adjacent SAFETY comment. A comment
-records the argument; it does not validate input or make an unsound assertion safe.
+unavoidable, state the specific established invariant in an adjacent SAFETY comment. Except for
+`as const` and direct assertions to `unknown`, every type assertion needs the comment. The rule checks
+for a comment; it does not validate input or establish that the invariant is sound.
 
-**Message deviation:** None. The approved prescription and shipped message are aligned.
-The rule verifies documentation presence, not the invariant itself.
-
-**Target**
+**Failing target**
 
 ```ts
 const value = input as DomainValue;
 ```
 
-**Message**
+**Shipped message**
 
 Prefer construction or generic relationships that preserve type evidence. If this assertion is unavoidable, add an adjacent SAFETY: comment stating the specific established invariant. A comment does not validate input or make an unsound assertion safe.
 
@@ -1636,12 +1500,11 @@ Prefer construction or generic relationships that preserve type evidence. If thi
 
 Use type aliases for simple object contracts under the default convention. Preserve interfaces where
 declaration merging, inheritance, or an existing external contract requires them. Apply configured
-preferences without implying that either syntax validates values.
+preferences without implying that either syntax validates values. Direct top-level merges in the
+same file are recognized; cross-file augmentation is outside that check, so do not mechanically
+convert an interface whose public contract depends on augmentation.
 
-**Message deviation:** None for the simple declarations this rule targets. The broader prescription
-retains contract-driven exceptions rather than demanding mechanical conversion.
-
-**Target**
+**Failing target**
 
 ```ts
 interface Value {
@@ -1649,9 +1512,9 @@ interface Value {
 }
 ```
 
-**Messages**
+**Shipped messages**
 
-Prefer a `type` alias for this simple object contract. The project default is `type`.
+Prefer a `type` alias for this simple object contract unless declaration merging or public augmentation is intentional. The project default is `type`.
 
 Prefer an `interface` for this simple object contract. Configure `preference: "type"` if this module intentionally uses type aliases.
 
@@ -1662,16 +1525,14 @@ Prefer an `interface` for this simple object contract. Configure `preference: "t
 Mark type-only public exports with top-level export type. Keep value exports explicit so the emitted
 runtime surface reflects the public contract.
 
-**Message deviation:** None. The documented and shipped messages follow this prescription.
-
-**Target**
+**Failing target**
 
 ```ts
 type Value = string;
 export { Value };
 ```
 
-**Message**
+**Shipped message**
 
 This export carries only types. Use top-level `export type { ... }` to make the public boundary explicit.
 
@@ -1682,15 +1543,13 @@ This export carries only types. Use top-level `export type { ... }` to make the 
 Mark type-only dependencies with top-level import type. Keep runtime dependencies visible and
 preserve any intentionally required module side effects separately.
 
-**Message deviation:** None. The documented and shipped messages follow this prescription.
-
-**Target**
+**Failing target**
 
 ```ts
 import { Value } from "./types.js";
 type Result = Value;
 ```
 
-**Message**
+**Shipped message**
 
 This import is used only as a type. Use top-level `import type { ... }` so runtime dependencies remain explicit. Preserve any required module side effects with a separate side-effect import.

@@ -5,6 +5,7 @@ Enable individual rules with the `lint-bomb/` prefix. No rule group is enabled a
 The example configuration selects `warn` for `no-eager-stateful-effect-succeed` and
 `no-stateful-effect-construction`; consumers choose their own severity. Strict commands using `--deny-warnings` still reject warnings.
 
+See [the rule reference](RULES.md) for targets, prescriptions, messages, and detection limits.
 See [the draft style guide](STYLE.md) for the code style informing future rule prescriptions.
 The [examples](examples/) share formatting, linting, and tests configured in [vite.config.ts](vite.config.ts).
 
@@ -19,13 +20,16 @@ The [examples](examples/) share formatting, linting, and tests configured in [vi
 
 Run `nub run check:demo` for formatting, type checking, linting, and behavior checks.
 Run `nub run fmt:demo` to format the examples.
-All 74 lint-bomb rules are enabled, with cyclomatic complexity capped at six.
+All 71 lint-bomb rules are enabled, with cyclomatic complexity capped at six.
 Host runner and architecture boundaries are configured explicitly.
 The Flow State-specific rule remains enabled but does not apply to these examples.
 The booking store is in-memory. The routing gateway simulates attempts and sends no notifications.
 Example dependencies remain development-only.
 See the [boundary review](examples/README.md) for requirements, invariants, test IDs, and open findings.
 Effectful checks use `@effect/vitest`; pure checks remain plain tests.
+
+See [the benchmark guide](benchmarks/README.md) for all-rule measurements and the reproducible
+cache comparison.
 
 ### Reading the research
 

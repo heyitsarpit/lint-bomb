@@ -11,7 +11,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 const repositoryRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const sandbox = mkdtempSync(join(tmpdir(), "lint-bomb-consumer-"));
@@ -21,7 +21,7 @@ function run(command, args, cwd) {
   const result = spawnSync(command, args, { cwd, encoding: "utf8" });
   const output = `${result.stdout ?? ""}\n${result.stderr ?? ""}`;
   if (result.error) throw result.error;
-  return { status: result.status, output };
+  return { status: result.status, output, stdout: result.stdout };
 }
 
 function runOrThrow(command, args, cwd) {
@@ -53,6 +53,32 @@ try {
     "installed JavaScript bundle is missing",
   );
   assert.ok(existsSync(join(installedPackage, "LICENSE")), "package license is missing");
+  const rulesReference = readFileSync(join(installedPackage, "RULES.md"), "utf8");
+  assert.equal(rulesReference, readFileSync(join(repositoryRoot, "RULES.md"), "utf8"));
+  const { default: installedPlugin } = await import(
+    pathToFileURL(join(installedPackage, "dist/index.js")).href
+  );
+  const sections = new Map(
+    [...rulesReference.matchAll(/^## ([^\n]+)\n([\s\S]*?)(?=^## |$(?![\s\S]))/gm)].map((match) => [
+      match[1],
+      match[2],
+    ]),
+  );
+  assert.equal(
+    [...rulesReference.matchAll(/^## /gm)].length,
+    sections.size,
+    "duplicate rule headings",
+  );
+  assert.deepEqual([...sections.keys()].sort(), Object.keys(installedPlugin.rules).sort());
+  for (const [name, rule] of Object.entries(installedPlugin.rules)) {
+    for (const [messageId, message] of Object.entries(rule.meta.messages)) {
+      assert.ok(
+        sections.get(name).includes(message),
+        `RULES.md does not match the installed ${name}/${messageId} diagnostic`,
+      );
+    }
+  }
+
   assert.ok(
     existsSync(join(installedPackage, "src/vendor/eslint-stylistic/LICENSE")),
     "vendored license is missing from the package",
@@ -100,6 +126,127 @@ try {
 
   const clean = run(process.execPath, [oxlint, "--config", config, invalid, valid], consumerRoot);
   assert.equal(clean.status, 0, clean.output);
+
+  const cacheConfig = join(consumerRoot, "cache.oxlintrc.json");
+  const safeAlias = join(consumerRoot, "cache-a-safe.ts");
+  const unsafeAlias = join(consumerRoot, "cache-z-unsafe.ts");
+  writeFileSync(
+    safeAlias,
+    "type Payload = string; export type Values = Record<string, Payload>;\n",
+  );
+  writeFileSync(unsafeAlias, "type Payload = any; export type Values = Record<string, Payload>;\n");
+  writeFileSync(
+    cacheConfig,
+    JSON.stringify({
+      jsPlugins: [{ name: "lint-bomb", specifier: "lint-bomb" }],
+      rules: {
+        "lint-bomb/no-known-value-widening": "error",
+        "lint-bomb/no-unsafe-dictionary-type": "error",
+      },
+    }),
+  );
+  const cacheResult = run(
+    process.execPath,
+    [oxlint, "--config", cacheConfig, "--format=json", "--threads=1", safeAlias, unsafeAlias],
+    consumerRoot,
+  );
+  assert.equal(cacheResult.status, 1, cacheResult.output);
+  const cacheDiagnostics = JSON.parse(cacheResult.stdout).diagnostics.filter((diagnostic) =>
+    diagnostic.code?.startsWith("lint-bomb("),
+  );
+  assert.equal(cacheDiagnostics.length, 1, cacheResult.output);
+  assert.equal(cacheDiagnostics[0].code, "lint-bomb(no-unsafe-dictionary-type)");
+  assert.ok(cacheDiagnostics[0].filename.endsWith("cache-z-unsafe.ts"), cacheResult.output);
+
+  // createOnce listeners must release each file's analysis before reusing the worker.
+  const isolationConfig = join(consumerRoot, "isolation.oxlintrc.json");
+  const dirtyAssertion = join(consumerRoot, "isolation-a-dirty.test.ts");
+  const cleanAssertion = join(consumerRoot, "isolation-b-clean.test.ts");
+  const dirtyService = join(consumerRoot, "isolation-c-dirty.ts");
+  const cleanService = join(consumerRoot, "isolation-d-clean.ts");
+  writeFileSync(dirtyAssertion, 'test("conditional", () => { if (flag) expect(1).toBe(1); });');
+  writeFileSync(cleanAssertion, 'test("unconditional", () => { expect(1).toBe(1); });');
+  writeFileSync(
+    dirtyService,
+    "export interface AppService { a(): void; b(): void; c(): void; d(): void; }",
+  );
+  writeFileSync(cleanService, "export interface AppService { a(): void; }");
+  writeFileSync(
+    isolationConfig,
+    JSON.stringify({
+      jsPlugins: [{ name: "lint-bomb", specifier: "lint-bomb" }],
+      globals: { test: "readonly", expect: "readonly" },
+      rules: {
+        "lint-bomb/no-expect-in-if": "error",
+        "lint-bomb/no-god-service-shape": ["error", { threshold: 3 }],
+      },
+    }),
+  );
+  const isolation = run(
+    process.execPath,
+    [
+      oxlint,
+      "--config",
+      isolationConfig,
+      "--format=json",
+      "--threads=1",
+      dirtyAssertion,
+      cleanAssertion,
+      dirtyService,
+      cleanService,
+    ],
+    consumerRoot,
+  );
+  assert.equal(isolation.status, 1, isolation.output);
+  const isolationDiagnostics = JSON.parse(isolation.stdout).diagnostics.filter((diagnostic) =>
+    diagnostic.code?.startsWith("lint-bomb("),
+  );
+  assert.equal(isolationDiagnostics.length, 2, isolation.output);
+  assert.deepEqual(
+    isolationDiagnostics.map((diagnostic) => [diagnostic.code, diagnostic.filename]).sort(),
+    [
+      ["lint-bomb(no-expect-in-if)", dirtyAssertion],
+      ["lint-bomb(no-god-service-shape)", dirtyService],
+    ].sort(),
+  );
+
+  const wideningConfig = join(consumerRoot, "widening-isolation.oxlintrc.json");
+  const wideningDirtyA = join(consumerRoot, "widening-a-dirty.ts");
+  const wideningDirtyB = join(consumerRoot, "widening-b-dirty.ts");
+  const wideningClean = join(consumerRoot, "widening-c-clean.ts");
+  const wideningSource = 'const labels: Record<string, string> = { save: "Save" };';
+  writeFileSync(wideningDirtyA, wideningSource);
+  writeFileSync(wideningDirtyB, wideningSource);
+  writeFileSync(wideningClean, 'const labels = { save: "Save" };');
+  writeFileSync(
+    wideningConfig,
+    JSON.stringify({
+      jsPlugins: [{ name: "lint-bomb", specifier: "lint-bomb" }],
+      rules: { "lint-bomb/no-known-value-widening": "error" },
+    }),
+  );
+  for (const files of [
+    [wideningDirtyA, wideningDirtyB, wideningClean],
+    [wideningClean, wideningDirtyB, wideningDirtyA],
+  ]) {
+    const widening = run(
+      process.execPath,
+      [oxlint, "--config", wideningConfig, "--format=json", "--threads=1", ...files],
+      consumerRoot,
+    );
+    assert.equal(widening.status, 1, widening.output);
+    const findings = JSON.parse(widening.stdout).diagnostics.filter((diagnostic) =>
+      diagnostic.code?.startsWith("lint-bomb("),
+    );
+    assert.deepEqual(
+      findings.map((diagnostic) => [diagnostic.code, diagnostic.filename]).sort(),
+      [
+        ["lint-bomb(no-known-value-widening)", wideningDirtyA],
+        ["lint-bomb(no-known-value-widening)", wideningDirtyB],
+      ].sort(),
+      widening.output,
+    );
+  }
 
   const domain = join(consumerRoot, "src/domain");
   const host = join(consumerRoot, "src/host");
