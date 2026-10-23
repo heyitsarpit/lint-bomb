@@ -97,7 +97,7 @@ export const noEffectRefReadThenWriteRule = defineRule({
 		},
 		messages: {
 			readThenWrite:
-				"This Ref.set follows a separate Ref.get on the same Ref. Use Ref.modify or Ref.update for an atomic transition.",
+				"This Ref.set follows a separate Ref.get on the same Ref. If the decision depends on that read, publish it atomically with Ref.update for a state-only transition or Ref.modify when returning a result. Keep external effects outside the transition; preserve any intentional separate observations or existing synchronization.",
 		},
 	},
 	createOnce(context) {

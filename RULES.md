@@ -3,9 +3,10 @@
 Rule targets and messages, including implemented admission, module-state and tagged-model changes.
 Captured-mutation expansion needs a decision; discarded-Effect detection remains proposed.
 
-Prescriptions follow [the examples](examples/). The reviewed rules through `no-direct-process-env`
-are approved; their documented and shipped messages are aligned. Remaining prescriptions await approval, and their Message blocks stay
-unchanged. Deviation notes distinguish documented messages from shipped diagnostics in `src/rules/`.
+Prescriptions follow [the examples](examples/). The reviewed rules through `no-explicit-any` are
+approved; their documented and shipped messages are aligned. The eager-mutation check is narrowed
+and configured as a warning in the example application. Remaining prescriptions await approval.
+Deviation notes distinguish documented messages from shipped diagnostics in `src/rules/`.
 
 ## no-anonymous-default-export
 
@@ -195,25 +196,26 @@ Load validated configuration through Config and ConfigProvider at application co
 
 ### Prescription
 
-Keep execution-time state changes inside executed Effect callbacks. Prefer an existing Effect-native
-operation; otherwise use Effect.sync for synchronous work. Pure value construction can remain in
-Effect.succeed. Do not wrap a native lazy Effect constructor merely because it allocates when
-executed.
+Keep execution-time mutation inside the owner's Effect-native operation or Effect.sync.
+This warning detects direct assignments and increments to captured or parameter bindings inside
+Effect.succeed arguments. It skips local builders, tests, and recognized execution callbacks.
+It does not infer mutation from helper calls, collection methods, or unsafe method names.
+Callback exemptions cover inline Effect.gen/fn/fnUntraced/fnUntracedEager bodies and
+Effect.sync/suspend/map/flatMap/tap/andThen callbacks. Other execution contexts are not resolved.
+Consumer configuration controls severity; the example application selects warn.
 
-**Message deviation:** Both messages broadly align. They do not explicitly distinguish an inert
-native Effect constructor from execution-time mutation; the detector cannot establish ownership from
-syntax alone.
+**Message deviation:** None. The approved prescription and both messages are aligned.
 
 **Target**
 
 ```ts
 import { Effect } from "effect";
-Effect.succeed(queue.offerUnsafe(value));
+const increment = (state: { count: number }) => Effect.succeed(++state.count);
 ```
 
 **Message**
 
-This argument is evaluated before Effect.succeed runs. If it changes owner state, use the native Effect operation or defer synchronous work with Effect.sync. Pure values can remain in Effect.succeed.
+This Effect.succeed argument writes to captured or parameter state during argument evaluation. For execution-time mutation, use the owner's Effect-native operation or Effect.sync so each execution performs the change. Pure construction can remain in Effect.succeed.
 
 ## no-effect-promise
 
@@ -223,7 +225,7 @@ Prefer an Effect-native dependency. Adapt an unavoidable foreign Promise once wi
 Effect.tryPromise, translating rejection into the adapter contract. Keep subsequent domain
 composition Effect-native.
 
-**Message deviation:** None. The documented and shipped messages follow this prescription.
+**Message deviation:** None. The approved prescription and both messages are aligned.
 
 **Target**
 
@@ -244,9 +246,7 @@ When a decision depends on current shared state, read, decide, and publish toget
 Ref.modify. Use Ref.update for a pure state-only transition. Keep external effects outside the
 transition, as the reservation owner does in [booking.ts](examples/booking.ts).
 
-**Message deviation:** Both messages omit the dependency condition. A get followed syntactically by
-a set does not prove a read-derived write, concurrent access, or missing external serialization. The
-repair must preserve the owner contract.
+**Message deviation:** None. The approved prescription and both messages are aligned.
 
 **Target**
 
@@ -262,7 +262,7 @@ const increment = (state: Ref.Ref<number>) =>
 
 **Message**
 
-Separate Ref.get and Ref.set can lose concurrent updates. Use Ref.update for a state-only transition or Ref.modify when returning a result.
+This Ref.set follows a separate Ref.get on the same Ref. If the decision depends on that read, publish it atomically with Ref.update for a state-only transition or Ref.modify when returning a result. Keep external effects outside the transition; preserve any intentional separate observations or existing synchronization.
 
 ## no-effect-runner-in-domain
 
@@ -272,9 +272,7 @@ Return composable Effects from domain boundaries and yield them inside existing 
 dependencies through Layers. Execute the assembled program at its host boundary; own and dispose a
 ManagedRuntime when the host needs repeated calls.
 
-**Message deviation:** The documented messages cover composition and execution ownership. The
-shipped messages omit dependency wiring and lifetime ownership; these remain obligations at the
-host.
+**Message deviation:** None. The approved prescription and both messages are aligned.
 
 **Target**
 
@@ -291,9 +289,9 @@ Effect.gen(function* () {
 
 **Messages**
 
-Return this Effect to the caller. Compose service dependencies with Layers and execute only at the configured host boundary.
+Return this Effect to the caller and compose dependencies through Layers. Execute the assembled program only at its configured host boundary; when the host needs repeated calls, own and dispose its ManagedRuntime there.
 
-Yield this Effect instead of starting another runtime inside the workflow. Keep dependencies, interruption, and resource lifetime in the existing execution.
+Yield this Effect instead of starting another runtime inside the workflow. Preserve dependencies, interruption, and resource lifetime in the existing execution.
 
 ## no-empty-context-make-unsafe
 
@@ -302,8 +300,7 @@ Yield this Effect instead of starting another runtime inside the workflow. Keep 
 Construct an empty Context with Context.empty. Use capability-aware Context construction for
 populated contexts; reserve unsafe construction for an adapter with an established map contract.
 
-**Message deviation:** Both messages allow a validated populated map, but omit the preference for
-capability-aware construction before an unsafe constructor.
+**Message deviation:** None. The approved prescription and both messages are aligned.
 
 **Target**
 
@@ -314,7 +311,7 @@ Context.makeUnsafe(new Map());
 
 **Message**
 
-Use Context.empty() for an empty context. Reserve Context.makeUnsafe for a populated, already-validated context map.
+Use Context.empty() for an empty context. For populated contexts, prefer typed Context.make or Context.add; reserve Context.makeUnsafe for a documented adapter whose map contract is already established.
 
 ## no-escape-hatch-assertion
 
@@ -324,7 +321,7 @@ Keep precise inferred types, generic relationships, and named protocols. Decode 
 data through Schema. Isolate unavoidable erasure in a documented adapter; do not revalidate trusted
 values merely to eliminate a cast.
 
-**Message deviation:** None. The documented and shipped messages follow this prescription.
+**Message deviation:** None. The approved prescription and both messages are aligned.
 
 **Target**
 
@@ -334,7 +331,7 @@ const value = input as any;
 
 **Message**
 
-This assertion erases type evidence. Preserve the inferred type or generic; decode untrusted data with Schema at its boundary. Isolate any required erasure in a documented adapter.
+This assertion erases type evidence. Preserve the inferred type, generic relationship, or named protocol. Decode unknown external data with Schema at admission, and isolate unavoidable erasure in a documented adapter. Do not revalidate trusted values merely to remove a cast.
 
 ## no-excessive-cognitive-complexity
 
@@ -344,9 +341,7 @@ Simplify decisions or extract a boundary that owns a coherent concern, invariant
 transformation. Keep ordering and workflow policy visible at composition. Preserve related state
 transitions together; do not extract helpers solely to reduce the metric.
 
-**Message deviation:** The documented message names coherent responsibilities. The shipped message
-requests named helpers without that constraint, which can hide control flow instead of simplifying
-it. The threshold remains a review signal.
+**Message deviation:** None. The approved prescription and both messages are aligned.
 
 **Target**
 
@@ -362,7 +357,7 @@ function configured(value) {
 
 **Message**
 
-Function {{name}} has cognitive complexity {{complexity}} (threshold {{threshold}}). Simplify decisions or extract boundaries with coherent responsibilities; preserve ordering and failure behavior.
+Function `{{name}}` has cognitive complexity {{complexity}} (threshold {{threshold}}). Simplify decisions or extract a boundary with a coherent responsibility. Keep ordering and workflow policy visible, preserve failure behavior and related state transitions, and do not add helpers solely to reduce the score.
 
 ## no-expect-in-if
 
@@ -372,9 +367,7 @@ Make the required test observation unavoidable. Assert the expected outcome befo
 case-specific fields. If conditional observations are intentional, assert their required count or
 occurrence.
 
-**Message deviation:** Both messages permit any unconditional assertion or assertion counter. An
-unrelated assertion does not establish that the required branch observation happened. The detector
-checks a narrower syntactic condition.
+**Message deviation:** None. The approved prescription and both messages are aligned.
 
 **Target**
 
@@ -388,30 +381,7 @@ test("works", () => {
 
 **Message**
 
-This test's only assertion is inside an if and may never run. Add an unconditional assertion or expect.assertions/expect.hasAssertions.
-
-## no-expected-failure-as-defect
-
-### Prescription
-
-Classify failure by the operation contract. Use Effect.fail for expected domain rejection and
-Effect.die for invariant defects. Preserve an existing complete Cause when propagating it with
-Effect.failCause; do not classify expectedness by an Error class name.
-
-**Message deviation:** Both messages preserve the contract-based distinction. The shipped message
-does not explain that failCause propagates an existing Cause; its Error-name heuristic cannot prove
-the classification.
-
-**Target**
-
-```ts
-import { Effect } from "effect";
-Effect.die(mailboxAdmissionFailure("closed"));
-```
-
-**Message**
-
-Review this defect encoding against the owner contract. Use Effect.fail for expected errors or Effect.failCause when propagating an existing Cause. Reserve Effect.die for invariant defects.
+This test's assertions are conditional and may never run. Assert the expected outcome unconditionally before inspecting case-specific fields. For intentional conditional observations, assert their required count or occurrence; an unrelated assertion does not prove the intended observation happened.
 
 ## no-explicit-any
 
@@ -420,9 +390,7 @@ Review this defect encoding against the owner contract. Use Effect.fail for expe
 Preserve the value contract with a generic, inferred type, or named protocol. Keep unknown at
 external admission and decode with Schema. Confine necessary type erasure to a documented adapter.
 
-**Message deviation:** The documented message includes Schema admission. The shipped message permits
-unknown at an input boundary without stating the decoding obligation; unknown must not become the
-downstream protocol.
+**Message deviation:** None. The approved prescription and both messages are aligned.
 
 **Target**
 
@@ -434,7 +402,7 @@ const value: any = 1;
 
 **Message**
 
-This explicit any erases the value contract. Preserve a generic or named protocol; keep unknown at the external admission boundary and decode with Schema. Isolate required erasure in a documented adapter.
+This explicit any erases the value contract. Preserve a generic, inferred type, or named protocol. Keep unknown at a genuine external admission boundary and decode with Schema before passing values downstream. Confine unavoidable erasure to a documented adapter.
 
 ## no-for-each
 

@@ -56,7 +56,6 @@ import { noEffectPromiseRule } from "./rules/effect/no-effect-promise.ts";
 import { noEffectRefReadThenWriteRule } from "./rules/effect/no-effect-ref-read-then-write.ts";
 import { noEffectRunnerInDomainRule } from "./rules/effect/no-effect-runner-in-domain.ts";
 import { noEmptyContextMakeUnsafeRule } from "./rules/effect/no-empty-context-make-unsafe.ts";
-import { noExpectedFailureAsDefectRule } from "./rules/effect/no-expected-failure-as-defect.ts";
 import { noImplicitEffectConcurrencyRule } from "./rules/effect/no-implicit-effect-concurrency.ts";
 import { noManualEffectErrorTagRule } from "./rules/effect/no-manual-effect-error-tag.ts";
 import { noManualTagComparisonRule } from "./rules/effect/no-manual-tag-comparison.ts";
@@ -90,7 +89,6 @@ const lintBombPlugin = eslintCompatPlugin({
 		"no-module-level-mutable-state": noModuleLevelMutableStateRule,
 		"no-stateful-effect-construction": noStatefulEffectConstructionRule,
 		"no-eager-stateful-effect-succeed": noEagerStatefulEffectSucceedRule,
-		"no-expected-failure-as-defect": noExpectedFailureAsDefectRule,
 		"no-constant-effect-flatmap": noConstantEffectFlatMapRule,
 		"no-empty-context-make-unsafe": noEmptyContextMakeUnsafeRule,
 		"no-public-runtime-infrastructure": noPublicRuntimeInfrastructureRule,

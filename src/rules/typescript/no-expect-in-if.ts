@@ -75,7 +75,7 @@ export const noExpectInIfRule = defineRule({
 		},
 		messages: {
 			conditionalAssertion:
-				"This test's only assertion is inside an if and may never run. Add an unconditional assertion or expect.assertions/expect.hasAssertions.",
+				"This test's assertions are conditional and may never run. Assert the expected outcome unconditionally before inspecting case-specific fields. For intentional conditional observations, assert their required count or occurrence; an unrelated assertion does not prove the intended observation happened.",
 		},
 	},
 	createOnce(context) {

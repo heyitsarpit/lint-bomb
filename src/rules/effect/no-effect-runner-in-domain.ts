@@ -247,8 +247,8 @@ export const noEffectRunnerInDomainRule = defineRule({
 				"Disallow Effect runners in composable code while allowing configured runtime and host adapters.",
 		},
 		messages: {
-			runner: "Do not run an Effect here. Return it to the Runtime host boundary.",
-			nestedRunner: "Do not start another Effect runtime inside an Effect workflow. Yield this Effect.",
+			runner: "Return this Effect to the caller and compose dependencies through Layers. Execute the assembled program only at its configured host boundary; when the host needs repeated calls, own and dispose its ManagedRuntime there.",
+			nestedRunner: "Yield this Effect instead of starting another runtime inside the workflow. Preserve dependencies, interruption, and resource lifetime in the existing execution.",
 		},
 		schema: boundaryOptionsSchema,
 	},

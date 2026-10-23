@@ -24,6 +24,7 @@ export default defineConfig({
     ],
     rules: {
       ...allRules,
+      "lint-bomb/no-eager-stateful-effect-succeed": "warn",
       complexity: ["error", { max: 6 }],
       "lint-bomb/no-excessive-cognitive-complexity": [
         "error",

@@ -72,7 +72,7 @@ export const noEscapeHatchAssertionRule = defineRule({
 		},
 		messages: {
 			escapeHatch:
-				"This assertion erases type evidence. Preserve the precise type, decode the value at its boundary, or isolate the intentional erasure behind a named adapter.",
+				"This assertion erases type evidence. Preserve the inferred type, generic relationship, or named protocol. Decode unknown external data with Schema at admission, and isolate unavoidable erasure in a documented adapter. Do not revalidate trusted values merely to remove a cast.",
 		},
 	},
 	createOnce(context) {

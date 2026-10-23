@@ -120,10 +120,11 @@ function isMutatingCall(sourceCode: SourceCode, node: ESTree.CallExpression, sta
 function isInsideEffectSucceed(sourceCode: SourceCode, node: ESTree.Node): boolean {
 	let current: ESTree.Node | null = node.parent;
 	while (current !== null && current.type !== "Program") {
+		if (current.type === "FunctionDeclaration" || current.type === "FunctionExpression" || current.type === "ArrowFunctionExpression") return false;
 		if (current.type === "CallExpression") {
 			const callee = unwrapExpression(current.callee);
-			return callee.type === "MemberExpression" && memberName(callee) === "succeed" &&
-				isImportedFromEffect(sourceCode, callee.object, new Set(["Effect"]));
+			if (callee.type === "MemberExpression" && memberName(callee) === "succeed" &&
+				isImportedFromEffect(sourceCode, callee.object, new Set(["Effect"]))) return true;
 		}
 		current = current.parent;
 	}
@@ -169,12 +170,12 @@ export const noStatefulEffectConstructionRule = defineRule({
 			FunctionDeclaration: enterFunction,
 			"FunctionDeclaration:exit": exitFunction,
 			AssignmentExpression(node: ESTree.AssignmentExpression) {
-				if (isTestFile(context.filename)) return;
+				if (isTestFile(context.filename) || isInsideEffectSucceed(context.sourceCode, node)) return;
 				const state = functions.at(-1);
 				if (state !== undefined) reportIfConstruction(node, isCaptured(context.sourceCode, node.left as ESTree.Expression, state));
 			},
 			UpdateExpression(node: ESTree.UpdateExpression) {
-				if (isTestFile(context.filename)) return;
+				if (isTestFile(context.filename) || isInsideEffectSucceed(context.sourceCode, node)) return;
 				const state = functions.at(-1);
 				if (state !== undefined) reportIfConstruction(node, isCaptured(context.sourceCode, node.argument as ESTree.Expression, state));
 			},

@@ -6,7 +6,6 @@ import "../src/rules/effect/no-effect-promise.test.ts";
 import "../src/rules/effect/no-effect-ref-read-then-write.test.ts";
 import "../src/rules/effect/no-effect-runner-in-domain.test.ts";
 import "../src/rules/effect/no-empty-context-make-unsafe.test.ts";
-import "../src/rules/effect/no-expected-failure-as-defect.test.ts";
 import "../src/rules/effect/no-implicit-effect-concurrency.test.ts";
 import "../src/rules/effect/no-manual-effect-error-tag.test.ts";
 import "../src/rules/effect/no-manual-tag-comparison.test.ts";

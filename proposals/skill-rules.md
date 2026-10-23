@@ -2162,7 +2162,7 @@ Result-to-Option conversion is valid only when discarded failures intentionally 
 **Effect prescription:** Option/Result matching and composition; Data.TaggedEnum for additional
 domain outcomes; Exit/Cause when complete execution outcomes become data.
 
-**Existing coverage:** Partial. Custom: `no-throw-in-effect-gen`, `no-expected-failure-as-defect`,
+**Existing coverage:** Partial. Custom: `no-throw-in-effect-gen`,
 `no-manual-effect-error-tag`, `no-swallowed-cleanup-error`, `no-nullish-function-contracts`,
 `no-optional-domain-properties`. Related catalog: P12, P26.
 
@@ -2201,8 +2201,7 @@ propagate?
 Effect.catchTag/catchTags/catchIf, Layer.catchTag, and deliberate validate. Reserve catchCause for
 explicit supervision.
 
-**Existing coverage:** Partial. Custom: `no-manual-effect-error-tag`, `no-swallowed-cleanup-error`,
-`no-expected-failure-as-defect`. Related catalog: P12, P26.
+**Existing coverage:** Partial. Custom: `no-manual-effect-error-tag`, `no-swallowed-cleanup-error`. Related catalog: P12, P26.
 
 **Oxc / decision-model boundary:** Existing raw-catch and cleanup-swallowing policies cover narrow
 forms. Broad Effect recovery requires failure-lane review and adversarial exit tests.
@@ -2238,7 +2237,7 @@ valid when required original evidence remains elsewhere or its loss is explicitl
 Preserve the installed version's complete reason representation.
 
 **Existing coverage:** None/Partial. Custom: `no-throw-in-effect-gen`,
-`no-expected-failure-as-defect`, `no-swallowed-cleanup-error`. Related catalog: P12, P26.
+`no-swallowed-cleanup-error`. Related catalog: P12, P26.
 
 **Oxc / decision-model boundary:** A configured rule can restrict known lossy extractors. AST
 analysis cannot prove that complete evidence survives through arbitrary helpers; assert combined

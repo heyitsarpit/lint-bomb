@@ -5,6 +5,9 @@ const tester = createRuleTester("no-stateful-effect-construction");
 
 tester.run("no-stateful-effect-construction", noStatefulEffectConstructionRule, {
 	valid: [
+		'import { Effect } from "effect"; let count = 0; const make = () => Effect.succeed(++count);',
+		'import { Effect } from "effect"; const make = () => Effect.succeed(state.value = next);',
+		'import { Effect } from "effect"; const make = () => Effect.succeed(format(++state.count));',
 		'import { Effect, Deferred } from "effect"; function make(): () => Effect.Effect<void> { let completion; return () => Effect.suspend(() => { completion = Deferred.makeUnsafe(); return Effect.void; }); }',
 		'import { Effect } from "effect"; function make(): Effect.Effect<void> { const value = 1; return Effect.sync(() => value); }',
 		'import { Effect } from "effect"; function make(): Effect.Effect<void> { let closed = false; return Effect.sync(() => closed = true); }',

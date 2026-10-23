@@ -1,97 +1,129 @@
 import { defineRule } from "@oxlint/plugins";
 
+import type { ESTree, SourceCode } from "@oxlint/plugins";
+
 import { resolveVariable } from "../../shared/scope.ts";
-
-import type { ESTree, SourceCode, Variable } from "@oxlint/plugins";
-
 import { isImportedFromEffect } from "../../shared/effect/effect-import.ts";
-import { isExplicitUnsafeMethod, memberName, unwrapExpression } from "../../shared/effect/effect-call.ts";
+import { memberName, unwrapExpression } from "../../shared/effect/effect-call.ts";
+import { isEffectWorkflowCallee } from "../../shared/effect/effect-workflow.ts";
 import { isTestFile } from "../../shared/file-scope.ts";
 
-function isUnsafeCallableReference(
-	sourceCode: SourceCode,
-	node: ESTree.Expression,
-	seen: ReadonlySet<Variable> = new Set<Variable>(),
-): boolean {
-	const value = unwrapExpression(node);
-	if (value.type === "ArrowFunctionExpression" || value.type === "FunctionExpression") {
-		return value.body !== null && containsStatefulExpression(sourceCode, value.body, seen);
-	}
-	if (value.type !== "Identifier") {
-		return value.type === "MemberExpression" && isExplicitUnsafeMethod(value);
-	}
-	const variable = resolveVariable(sourceCode, value);
-	if (variable === null || seen.has(variable) || variable.defs.length !== 1) return false;
-	const nextSeen = new Set(seen).add(variable);
-	const definition = variable.defs[0];
-	if (
-		definition?.type === "Variable" &&
-		definition.node.type === "VariableDeclarator" &&
-		definition.parent?.type === "VariableDeclaration" &&
-		definition.parent.kind === "const" &&
-		definition.node.init !== null
-	) {
-		return isUnsafeCallableReference(sourceCode, definition.node.init, nextSeen);
-	}
-	if (definition?.type === "FunctionName" && definition.node.type === "FunctionDeclaration") {
-		if (definition.node.body === null) return false;
-		return containsStatefulExpression(sourceCode, definition.node.body, nextSeen);
-	}
-	return false;
+type FunctionNode = ESTree.Function | ESTree.ArrowFunctionExpression;
+
+const executionCallbacks = new Set(["sync", "suspend", "map", "flatMap", "tap", "andThen"]);
+
+function enclosingFunction(node: ESTree.Node): FunctionNode | null {
+  let current = node.parent;
+  while (current !== null) {
+    if (
+      current.type === "FunctionDeclaration" ||
+      current.type === "FunctionExpression" ||
+      current.type === "ArrowFunctionExpression"
+    )
+      return current;
+    current = current.parent;
+  }
+  return null;
 }
 
-function containsStatefulExpression(
-	sourceCode: SourceCode,
-	node: ESTree.Node,
-	seen: ReadonlySet<Variable> = new Set<Variable>(),
-): boolean {
-	if (node.type === "AssignmentExpression" || node.type === "UpdateExpression") return true;
-	if (node.type === "FunctionDeclaration" || node.type === "FunctionExpression" || node.type === "ArrowFunctionExpression") return false;
-	if (node.type === "CallExpression") {
-		const callee = unwrapExpression(node.callee);
-		if (callee.type === "MemberExpression") {
-			if (isExplicitUnsafeMethod(callee)) return true;
-		}
-		if (callee.type === "Identifier" && isUnsafeCallableReference(sourceCode, callee, seen)) return true;
-	}
-	for (const [key, value] of Object.entries(node)) {
-		if (key === "parent" || key === "loc" || key === "range" || key === "tokens" || key === "comments") continue;
-		if (Array.isArray(value)) {
-			if (value.some((child) => child !== null && typeof child === "object" && "type" in child &&
-				containsStatefulExpression(sourceCode, child as ESTree.Node, seen))) return true;
-		} else if (value !== null && typeof value === "object" && "type" in value &&
-			containsStatefulExpression(sourceCode, value as ESTree.Node, seen)) {
-			return true;
-		}
-	}
-	return false;
+function isExecutedCallback(sourceCode: SourceCode, fn: FunctionNode): boolean {
+  let current: ESTree.Node = fn;
+  while (
+    current.parent?.type === "ParenthesizedExpression" ||
+    current.parent?.type === "TSAsExpression" ||
+    current.parent?.type === "TSSatisfiesExpression"
+  ) {
+    current = current.parent;
+  }
+  const parent = current.parent;
+  if (
+    parent?.type !== "CallExpression" ||
+    !parent.arguments.some((argument) => argument === current)
+  )
+    return false;
+  if (isEffectWorkflowCallee(sourceCode, parent.callee)) return true;
+  const callee = unwrapExpression(parent.callee);
+  return (
+    callee.type === "MemberExpression" &&
+    executionCallbacks.has(memberName(callee) ?? "") &&
+    isImportedFromEffect(sourceCode, callee.object, new Set(["Effect"]))
+  );
 }
 
-/** Keep Effect.succeed value construction pure; use Effect.sync for eager stateful work. */
+function succeedArgument(sourceCode: SourceCode, node: ESTree.Node): ESTree.Node | null {
+  const fn = enclosingFunction(node);
+  if (fn !== null && isExecutedCallback(sourceCode, fn)) return null;
+  let current = node.parent;
+  while (current !== null && current !== fn) {
+    if (current.type === "CallExpression") {
+      const callee = unwrapExpression(current.callee);
+      const argument = current.arguments[0];
+      if (
+        callee.type === "MemberExpression" &&
+        memberName(callee) === "succeed" &&
+        isImportedFromEffect(sourceCode, callee.object, new Set(["Effect"])) &&
+        argument !== undefined &&
+        argument.type !== "SpreadElement" &&
+        node.start >= argument.start &&
+        node.end <= argument.end
+      )
+        return argument;
+    }
+    current = current.parent;
+  }
+  return null;
+}
+
+function writesExternalBinding(
+  sourceCode: SourceCode,
+  target: ESTree.Node,
+  node: ESTree.Node,
+): boolean {
+  let root = target;
+  while (root.type === "MemberExpression") root = unwrapExpression(root.object);
+  if (root.type !== "Identifier") return false;
+  const variable = resolveVariable(sourceCode, root);
+  const fn = enclosingFunction(node);
+  // Fresh local builders are outside this warning's scope. Do not infer alias ownership.
+  return (
+    fn === null ||
+    variable === null ||
+    !variable.defs.some(
+      (definition) => definition.type === "Variable" && enclosingFunction(definition.node) === fn,
+    )
+  );
+}
+
+/** Warn on direct writes to captured or parameter state while constructing a success value. */
 export const noEagerStatefulEffectSucceedRule = defineRule({
-	meta: {
-		type: "suggestion",
-		docs: {
-			description:
-				"Review explicitly unsafe calls and assignments passed to Effect.succeed; syntax cannot establish whether a value is stateful.",
-		},
-		messages: {
-			eager:
-				"Review this eager value construction. If it performs owner stateful work, move it into Effect.sync or use the native Effect operation so construction stays inert.",
-		},
-	},
-	createOnce(context) {
-		return {
-			CallExpression(node: ESTree.CallExpression) {
-				if (isTestFile(context.filename)) return;
-				const callee = unwrapExpression(node.callee);
-				if (callee.type !== "MemberExpression" || memberName(callee) !== "succeed" ||
-					!isImportedFromEffect(context.sourceCode, callee.object, new Set(["Effect"]))) return;
-				const value = node.arguments[0];
-				if (value !== undefined && value.type !== "SpreadElement" && containsStatefulExpression(context.sourceCode, value)) {
-					context.report({ node: value, messageId: "eager" });
-				}
-			},
-		};
-	},
+  meta: {
+    type: "suggestion",
+    docs: {
+      description:
+        "Warn on direct captured or parameter writes inside Effect.succeed arguments outside recognized execution callbacks.",
+    },
+    messages: {
+      eager:
+        "This Effect.succeed argument writes to captured or parameter state during argument evaluation. For execution-time mutation, use the owner's Effect-native operation or Effect.sync so each execution performs the change. Pure construction can remain in Effect.succeed.",
+    },
+  },
+  createOnce(context) {
+    const reported = new Set<ESTree.Node>();
+    const check = (node: ESTree.AssignmentExpression | ESTree.UpdateExpression) => {
+      if (isTestFile(context.filename)) return;
+      const argument = succeedArgument(context.sourceCode, node);
+      if (argument === null || reported.has(argument)) return;
+      const target = node.type === "AssignmentExpression" ? node.left : node.argument;
+      if (!writesExternalBinding(context.sourceCode, target, node)) return;
+      reported.add(argument);
+      context.report({ node: argument, messageId: "eager" });
+    };
+    return {
+      Program() {
+        reported.clear();
+      },
+      AssignmentExpression: check,
+      UpdateExpression: check,
+    };
+  },
 });

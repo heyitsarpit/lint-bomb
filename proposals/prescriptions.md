@@ -333,17 +333,16 @@ not flag arbitrary same-named local identifiers.
 [Detector](../src/rules/effect/no-eager-stateful-effect-succeed.ts)
 [Fixtures](../src/rules/effect/no-eager-stateful-effect-succeed.test.ts)
 
-**Detect:** `Effect.succeed(arg)` outside tests when `arg` contains assignment/update or recognized
-explicitly unsafe calls; follows limited const/function aliases and nested expressions. It
-intentionally does not infer that any call such as `update()` is stateful.
+**Detect:** Direct assignments and increments to captured or parameter bindings in recognized
+Effect.succeed arguments. Skip tests, local builders, and recognized inline Effect execution
+callbacks. Do not inspect helper bodies or infer mutation from method names.
 
-**Prescribe:** Keep `succeed` for an already-computed pure value.
-Use `Effect.sync` for synchronous work not expected to throw, or `Effect.try` for foreign throws.
-Use the owning state operation where available, such as `Ref.update` / `modify`.
-Use `Effect.suspend` only when construction/selection of a fresh Effect itself must be deferred.
+**Prescribe:** Use the owner's Effect-native operation or Effect.sync for execution-time mutation.
+Pure construction can remain in Effect.succeed.
 
-**Message / limit:** Cautious review wording is adequate; retain “review” rather than claiming every
-call is detected.
+**Message / limit:** Warning in the example configuration; consumers control severity.
+The detector does not prove ownership through aliases or recognize every executed callback form.
+It does not classify collection calls, unsafe-named methods, or arbitrary helper calls.
 
 #### `no-effect-promise`
 
@@ -406,24 +405,6 @@ hold an empty Map.
 **Prescribe:** Use `Context.empty()` when the desired context has no services.
 
 **Message / limit:** Adequate and exact.
-
-#### `no-expected-failure-as-defect`
-
-[Detector](../src/rules/effect/no-expected-failure-as-defect.ts)
-[Fixtures](../src/rules/effect/no-expected-failure-as-defect.test.ts)
-
-**Detect:** `Effect.die(value)` and non-Error-shaped `throw` directly inside a recognized
-`Effect.sync` callback. It treats `new Error`/Error-named classes or annotated Error identifiers as
-Error-shaped; tests demonstrate those are ignored. It cannot determine whether a value is an
-expected domain failure.
-
-**Prescribe:** For a throwing foreign synchronous operation, use `Effect.try({ try, catch })`; for
-an expected domain failure, return/fail with an owned tagged error via `Effect.fail`; reserve
-`Effect.die` for an invariant defect. Classify even Error subclasses by semantics.
-
-**Message / limit:** **Change recommended:** current signal reads like it can distinguish “expected”
-failures and suggests `fail`/`failCause`; it cannot. State that it flags non-Error-shaped throws for
-review and offer `Effect.try` for foreign throws plus `Effect.fail` for expected domain failures.
 
 #### `no-implicit-effect-concurrency`
 

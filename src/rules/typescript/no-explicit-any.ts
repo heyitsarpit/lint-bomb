@@ -22,7 +22,7 @@ export const noExplicitAnyRule = defineRule({
 		},
 		messages: {
 			explicitAny:
-				"This explicit `any` erases the value contract. Preserve the generic, use `unknown` at an input boundary, or isolate the intentional erasure behind a named adapter.",
+				"This explicit any erases the value contract. Preserve a generic, inferred type, or named protocol. Keep unknown at a genuine external admission boundary and decode with Schema before passing values downstream. Confine unavoidable erasure to a documented adapter.",
 		},
 	},
 	createOnce(context) {

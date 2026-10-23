@@ -415,10 +415,8 @@ survive.
 If absence does not authorize a fallback, propagate the failure instead.
 
 **Existing coverage:**
-[no-expected-failure-as-defect](../src/rules/effect/no-expected-failure-as-defect.ts)
-restricts selected construction patterns.
 [no-swallowed-cleanup-error](../src/rules/typescript/no-swallowed-cleanup-error.ts)
-recognizes narrow Promise cleanup swallowing in tests. Neither owns general Effect recovery policy.
+recognizes narrow Promise cleanup swallowing in tests. It does not own general Effect recovery policy.
 Do not overload the test cleanup rule with an unrelated production policy.
 
 **Detect:** Resolve configured broad recovery/conversion APIs outside designated failure owners.
@@ -1035,7 +1033,7 @@ These are recommendation dispositions, not counts of rules or fully enforced gua
 | [SR056](skill-rules.md#sr056--preserve-structured-failure-evidence-through-internal-boundaries-proposed) — Preserve structured failure evidence through internal boundaries               | PROOF        | Cause/Exit preservation needs all-lane tests; lossy display formatting is legitimate at declared rendering boundaries.                                                       |
 | [SR057](skill-rules.md#sr057--preserve-ordered-cleanup-outcomes-proposed) — Preserve ordered cleanup outcomes                                                                             | NOT SELECTED | Production cleanup-swallowing expansion is deferred; the existing cleanup rule only matches selected test Promise shapes.                                                    |
 | [SR058](skill-rules.md#sr058--own-canonical-failure-construction-proposed) — Own canonical failure construction                                                                           | EXISTING     | no-parallel-diagnostic-errors is project-configured; it does not establish cause fidelity or forbid portable tagged domain errors.                                           |
-| [SR059](skill-rules.md#sr059--separate-expected-failure-defect-interruption-and-cleanup-truth-proposed) — Separate expected failure, defect, interruption and cleanup truth               | EXISTING     | no-expected-failure-as-defect catches selected fail-to-defect spellings; the expected-versus-defect classification needs a contract.                                         |
+| [SR059](skill-rules.md#sr059--separate-expected-failure-defect-interruption-and-cleanup-truth-proposed) — Separate expected failure, defect, interruption and cleanup truth               | PROOF | Expected failure versus defect needs an operation contract and failure-lane tests; no shipped detector classifies it. |
 | [SR060](skill-rules.md#sr060--express-time-and-retries-through-bounded-explicit-policy-proposed) — Express time and retries through bounded explicit policy                               | PROOF        | Retry requires transient classification, replay safety and a deadline; tracking demonstrates policy and deterministic tests.                                                 |
 | [SR061](skill-rules.md#sr061--choose-timeout-and-absence-outcomes-as-domain-contracts-proposed) — Choose timeout and absence outcomes as domain contracts                                 | PROOF        | Timeout placement changes cleanup and observable outcomes; verify deadline and interruption through the real owner.                                                          |
 | [SR062](skill-rules.md#sr062--choose-first-success-versus-first-completion-deliberately-proposed) — Choose first success versus first completion deliberately                             | PROOF        | First-success and first-completion races are both valid; syntax cannot infer the intended winner policy.                                                                     |

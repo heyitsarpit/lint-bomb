@@ -56,7 +56,7 @@ export const noExcessiveCognitiveComplexityRule = defineRule({
 		},
 		messages: {
 			complexity:
-				"Function `{{name}}` has cognitive complexity {{complexity}} (threshold {{threshold}}). Split the control flow into named helpers or simplify the branching.",
+				"Function `{{name}}` has cognitive complexity {{complexity}} (threshold {{threshold}}). Simplify decisions or extract a boundary with a coherent responsibility. Keep ordering and workflow policy visible, preserve failure behavior and related state transitions, and do not add helpers solely to reduce the score.",
 		},
 		schema: [
 			{

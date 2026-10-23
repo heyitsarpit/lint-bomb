@@ -27,7 +27,7 @@ export const noEmptyContextMakeUnsafeRule = defineRule({
 		type: "problem",
 		docs: { description: "Disallow Context.makeUnsafe for an empty Map." },
 		messages: {
-			empty: "Use Context.empty() for an empty context. Reserve Context.makeUnsafe for a populated, already-validated context map.",
+			empty: "Use Context.empty() for an empty context. For populated contexts, prefer typed Context.make or Context.add; reserve Context.makeUnsafe for a documented adapter whose map contract is already established.",
 		},
 	},
 	createOnce(context) {
