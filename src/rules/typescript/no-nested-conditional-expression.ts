@@ -25,7 +25,7 @@ export const noNestedConditionalExpressionRule = defineRule({
 		docs: { description: "Disallow conditional expressions nested inside another ternary." },
 		messages: {
 			nestedConditional:
-				"Do not nest a conditional expression inside another conditional. Use explicit control flow or name the intermediate decision.",
+				"Replace nested conditional expressions with clear decisions. Use if branches or name an intermediate decision for simple control flow. For trusted tagged variants, use $match from Data.taggedEnum; for Schema-owned variants, use .match from Schema.TaggedUnion or Schema.toTaggedUnion. Use Option.match, Result.match, or Exit.match for those values. Use Match.value/Match.type with Match.when when structural or predicate cases read more clearly. Preserve branch laziness, evaluation order, and intentional fallbacks; require exhaustive handling when the contract covers every case.",
 		},
 	},
 	createOnce(context) {

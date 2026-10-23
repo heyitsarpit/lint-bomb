@@ -3,7 +3,7 @@
 Rule targets and messages, including implemented admission, module-state and tagged-model changes.
 Captured-mutation expansion needs a decision; discarded-Effect detection remains proposed.
 
-Prescriptions follow [the examples](examples/). Reviewed rules through `no-manual-effect-error-tag`
+Prescriptions follow [the examples](examples/). Reviewed rules through `no-optional-domain-properties`
 are approved; their documented and shipped messages are aligned. The eager-mutation check is narrowed
 and configured as a warning in the example application. Remaining prescriptions await approval.
 Deviation notes distinguish documented messages from shipped diagnostics in `src/rules/`.
@@ -653,13 +653,15 @@ Use Effect.catchReason or Effect.catchReasons for selective recovery from suppor
 
 ### Prescription
 
-Use the admitted representation's own guard for a case test and its matcher for dispatch. Choose
-Option, Result, or Exit helpers; enum.$is/$match for Data models; schema.isAnyOf/match for Schema
-models. Use Match for other admitted unions. [style.ts](examples/style.ts) demonstrates these roles.
+For case tests, use Option.isSome/isNone, Result.isSuccess/isFailure, or Exit.isSuccess/isFailure.
+Use $is from Data.taggedEnum for trusted variants, or .isAnyOf from Schema.TaggedUnion or
+Schema.toTaggedUnion for Schema-owned variants. For dispatch, use Option.match, Result.match,
+Exit.match, Data.taggedEnum's $match, or the Schema union's .match as appropriate.
+Use Predicate.isTagged for other admitted case tests and Match.value with Match.tag or
+Match.tagsExhaustive for other admitted tagged unions. These guards do not validate unknown payloads.
+Detection covers selected Effect constructors and aliases, not every application-defined variant.
 
-**Message deviation:** The documented messages largely align, but omit Exit. The shipped messages
-prescribe generic Match or Predicate.isTagged even for recognized Option and Result values. Detector
-coverage of model-owned variants is limited and must not be implied by the prescription.
+**Message deviation:** None. The approved prescription and both messages are aligned.
 
 **Target**
 
@@ -670,9 +672,9 @@ Option.some(1)._tag === "Some";
 
 **Messages**
 
-For a case test, use the representation’s guard, such as Option.isSome, Result.isSuccess, or enum.$is. For dispatch, use its matcher; use Match or Predicate.isTagged for other admitted tagged values.
+For a case test, use Option.isSome/isNone, Result.isSuccess/isFailure, or Exit.isSuccess/isFailure for those values. For trusted variants use $is from Data.taggedEnum; for Schema-owned variants use .isAnyOf from Schema.TaggedUnion or Schema.toTaggedUnion. Use Predicate.isTagged for other admitted tagged values. These guards do not validate unknown payloads.
 
-Use the representation’s exhaustive matcher: enum.$match, schema.match, Option.match, or Result.match; use Match for other admitted tagged unions. Preserve all existing cases.
+Dispatch with Option.match, Result.match, or Exit.match for those values; use $match from Data.taggedEnum for trusted variants or .match from Schema.TaggedUnion/Schema.toTaggedUnion for Schema-owned variants. For other admitted tagged unions, use Match.value with Match.tag or Match.tagsExhaustive. Preserve every existing case and any intentional fallback.
 
 ## no-module-level-mutable-state
 
@@ -682,7 +684,7 @@ Allocate mutable application instances inside their owning Service Layer. Expose
 instead of storage handles, and share instances through Layer composition. Keep Service identities,
 lazy Layers, static tables, and private synchronous initialization at module scope when appropriate.
 
-**Message deviation:** None. The documented and shipped messages follow this prescription.
+**Message deviation:** None. The approved prescription and both messages are aligned.
 
 **Target**
 
@@ -713,9 +715,7 @@ Test the unchanged consumer and real internal owners. Replace a named external c
 its existing contract; supply an alternative Layer for an Effect Service. Keep test state fresh
 unless shared ownership is intentional.
 
-**Message deviation:** The documented message identifies the real contract and unchanged consumer.
-The shipped message offers interfaces, Layers, or test implementations without limiting substitution
-to a justified dependency seam.
+**Message deviation:** None. The approved prescription and both messages are aligned.
 
 **Target**
 
@@ -728,18 +728,22 @@ vi.mock("./dependency");
 
 **Message**
 
-Provide an alternative implementation through the real dependency contract. For Effect capabilities, supply a Layer; exercise the unchanged consumer and real internal owners.
+Provide an alternative implementation of a named external dependency through its real contract. For Effect Services, supply an alternative Layer; exercise the unchanged consumer and real internal owners. Keep test state fresh unless sharing is intentional, and do not invent interfaces solely to mock internal functions.
 
 ## no-nested-conditional-expression
 
 ### Prescription
 
-Name an intermediate decision or use explicit control flow when nested conditions obscure policy. If
-the branches represent domain cases, use the existing model's matcher. Preserve branch laziness and
-evaluation order.
+Choose the clearest representation of each decision. Use ordinary if branches or name an
+intermediate decision for simple control flow. For trusted tagged variants, use $match from
+Data.taggedEnum. For Schema-owned variants, use .match from Schema.TaggedUnion or Schema.toTaggedUnion.
+Use Option.match, Result.match, or Exit.match when handling those respective values.
+Use Match.value or Match.type with Match.when when structural patterns or predicate cases read more
+clearly. Finish with Match.exhaustive for complete case handling, or Match.orElse for an intentional
+fallback. Preserve branch laziness and evaluation order; do not invent a model just to remove a
+ternary.
 
-**Message deviation:** Both messages prescribe control flow or a named decision, but omit an
-existing domain matcher as an alternative and do not state the evaluation-order obligation.
+**Message deviation:** None. The approved prescription and both messages are aligned.
 
 **Target**
 
@@ -749,20 +753,19 @@ const value = (enabled ? first : second) ? one : two;
 
 **Message**
 
-Do not nest a conditional expression inside another conditional. Use explicit control flow or name the intermediate decision.
+Replace nested conditional expressions with clear decisions. Use if branches or name an intermediate decision for simple control flow. For trusted tagged variants, use $match from Data.taggedEnum; for Schema-owned variants, use .match from Schema.TaggedUnion or Schema.toTaggedUnion. Use Option.match, Result.match, or Exit.match for those values. Use Match.value/Match.type with Match.when when structural or predicate cases read more clearly. Preserve branch laziness, evaluation order, and intentional fallbacks; require exhaustive handling when the contract covers every case.
 
 ## no-nullish-function-contracts
 
 ### Prescription
 
 Represent meaningful absence with required Option inputs or outputs. Use Result for pure rejection
-and Effect's E channel for execution failure. Express distinct operations explicitly when
-appropriate. Treat defaulted-parameter bans as convention; a default alone does not establish
-absence or failure.
+and Effect's E channel for execution failure. Intentional default parameters are allowed: a default
+can resolve omission before the function body without introducing a domain absence. Explicit
+nullish annotations and optional parameters remain checked, including annotations on defaulted
+parameters. Do not introduce Option solely to replace a sensible default.
 
-**Message deviation:** The documented message still conflates defaults with implicit absence. The
-shipped message additionally recommends Either, outside the chosen Effect v4 surface. Neither should
-imply that every default requires a failure channel.
+**Message deviation:** None. The approved prescription and both messages are aligned.
 
 **Target**
 
@@ -774,7 +777,7 @@ function find(value?: string): string {
 
 **Message**
 
-Function contract {{name}} leaves absence or defaults implicit. Use required Option&lt;T&gt; for expected absence, explicit variants for distinct operations, Result for pure failure, or Effect’s E channel for execution failure.
+Function contract `{{name}}` includes an optional parameter or explicitly nullish type. Use Option for meaningful absence, Result for pure rejection, or Effect's E channel for execution failure. Intentional default parameters are allowed; explicit nullish annotations remain subject to this rule.
 
 ## no-numeric-duration
 
@@ -784,7 +787,7 @@ Make elapsed units explicit with Duration constructors or unit-tagged duration s
 policy in Schedule and read time through Clock. Use TestClock for deterministic elapsed-time tests;
 unit spelling alone does not establish timing correctness.
 
-**Message deviation:** None. The documented and shipped messages follow this prescription.
+**Message deviation:** None. The approved prescription and both messages are aligned.
 
 **Target**
 
@@ -805,9 +808,7 @@ Keep ordinary internal trusted values plain. At retention and publication bounda
 required ownership guarantee through controlled access and appropriate copying. Retain runtime
 freezing when the contract requires it; shallow freeze alone does not isolate nested mutable values.
 
-**Message deviation:** The documented message permits removal or justified freezing but omits
-ownership mechanisms and shallow-freeze limits. The shipped message only asks for review and names
-possible exceptions, without offering a repair.
+**Message deviation:** None. The approved prescription and both messages are aligned.
 
 **Target**
 
@@ -817,7 +818,7 @@ Object.freeze(value);
 
 **Message**
 
-Review this Object.freeze call against its ownership guarantee. Remove unnecessary freezing; retain it when an observable snapshot or admission contract requires it.
+Review the ownership guarantee behind this Object.freeze call. Remove unnecessary freezing of internal trusted values; retain freezing required by an observable contract. Capture owned representations of retained mutable input and publish detached values when isolation is required. Shallow freezing alone does not protect nested mutable values.
 
 ## no-object-iteration-result-cast
 
@@ -828,9 +829,7 @@ recreating them with a cast. Decode external elements only at their actual admis
 assertion justified by preserved facts requires a specific safety argument; it does not require
 repeated validation.
 
-**Message deviation:** The documented message distinguishes preservation from external admission.
-The shipped message asks for per-element schema or predicate admission even when the source is
-already trusted, contradicting downstream reuse of established facts.
+**Message deviation:** None. The approved prescription and both messages are aligned.
 
 **Target**
 
@@ -840,7 +839,7 @@ const values = Object.values(definition) as EventToken[];
 
 **Message**
 
-This collection assertion recreates element types lost during iteration. Preserve the typed collection or admit external elements with Schema before constructing it.
+This collection assertion recreates element types after iteration. Use Record.toEntries or Record.values from effect when their inferred types preserve the required relationships, or preserve those relationships in the collection's declared contract. Decode genuinely external elements with Schema at admission; do not revalidate trusted values merely to remove a cast.
 
 ## no-object-type
 
@@ -850,8 +849,7 @@ Describe the facts consumers actually need through a named protocol or preserved
 relationship. Avoid the broad object keyword in configured application contracts. A type name alone
 does not make an equally broad contract useful.
 
-**Message deviation:** Both messages suggest a named owner or domain contract, but omit generics for
-reusable transformations. Pure values need no state owner.
+**Message deviation:** None. The approved prescription and both messages are aligned.
 
 **Target**
 
@@ -865,7 +863,7 @@ function read(value: object): object {
 
 **Message**
 
-The TypeScript `object` type is forbidden. Use a named owner type or an explicit domain contract.
+The TypeScript object type does not describe the facts this consumer needs. Declare the required protocol fields or preserve the input/output relationship with a generic. A pure value needs no state owner, and giving an equally broad type a name does not strengthen its contract.
 
 ## no-optional-domain-properties
 
@@ -875,9 +873,7 @@ Use a required Option for independent absence. Put state-specific required field
 variant. Normalize wire omission, null, and undefined through Schema only when they share one
 meaning; preserve distinctions required by the protocol.
 
-**Message deviation:** The documented message offers variants but recommends
-OptionFromOptionalNullOr without the shared-meaning condition. The shipped message only offers
-Option and omits both variant modeling and wire-boundary normalization.
+**Message deviation:** None. The approved prescription and both messages are aligned.
 
 **Target**
 
@@ -891,7 +887,7 @@ interface Value {
 
 **Message**
 
-Use a required Option&lt;T&gt; for independent absence. If the field belongs only to one state, make it required in that tagged variant. Normalize optional/nullish wire input with Schema.OptionFromOptionalNullOr.
+Use a required Option for independent absence. Put state-specific required fields in their variant: Data.TaggedEnum for trusted states or Schema.TaggedUnion for admitted states. Normalize wire omission, null, and undefined with Schema.OptionFromOptionalNullOr only when they mean the same thing; preserve distinctions required by the protocol.
 
 ## no-package-dist-or-self-import-in-src
 

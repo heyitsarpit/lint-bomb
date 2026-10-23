@@ -39,7 +39,7 @@ function parameterName(parameter: Parameter, sourceText: string): string {
 
 function isOptionalParameter(parameter: Parameter): boolean {
 	if (parameter.type === "TSParameterProperty") return isOptionalParameter(parameter.parameter);
-	if (parameter.type === "AssignmentPattern") return true;
+	if (parameter.type === "AssignmentPattern") return false;
 	return "optional" in parameter && parameter.optional === true;
 }
 
@@ -67,11 +67,11 @@ export const noNullishFunctionContractsRule = defineRule({
 		type: "problem",
 		docs: {
 			description:
-				"Disallow optional, nullish, and defaulted function contracts; use Option for expected absence and an explicit result or error channel for failure.",
+				"Disallow optional parameters and explicitly nullish function contracts; allow default parameters and use Option for meaningful absence.",
 		},
 		messages: {
 			nullishContract:
-				"Function contract `{{name}}` hides absence with null, undefined, an optional parameter, or a default. Use Option<T> for expected absence, Result/Either for pure failure, or Effect's E channel for effectful failure.",
+				"Function contract `{{name}}` includes an optional parameter or explicitly nullish type. Use Option for meaningful absence, Result for pure rejection, or Effect's E channel for execution failure. Intentional default parameters are allowed; explicit nullish annotations remain subject to this rule.",
 		},
 	},
 	createOnce(context) {

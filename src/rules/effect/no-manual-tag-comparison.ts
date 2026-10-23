@@ -15,13 +15,13 @@ export const noManualTagComparisonRule = defineRule({
 		type: "problem",
 		docs: {
 			description:
-				"Use Effect Match or Predicate helpers instead of manually branching on `_tag` for Effect tagged values.",
+				"Use the corresponding Effect guard or matcher instead of manually branching on `_tag` for recognized Effect values.",
 		},
 		messages: {
 			manualComparison:
-				"Use Match.tag/Match.tags for Effect tagged-value branching, or Predicate.isTagged for a simple reusable predicate.",
+				"For a case test, use Option.isSome/isNone, Result.isSuccess/isFailure, or Exit.isSuccess/isFailure for those values. For trusted variants use $is from Data.taggedEnum; for Schema-owned variants use .isAnyOf from Schema.TaggedUnion or Schema.toTaggedUnion. Use Predicate.isTagged for other admitted tagged values. These guards do not validate unknown payloads.",
 			manualSwitch:
-				"Use Match.value(value).pipe(Match.tag/Match.tags/Match.tagsExhaustive) instead of switching on an Effect tagged value's `_tag`.",
+				"Dispatch with Option.match, Result.match, or Exit.match for those values; use $match from Data.taggedEnum for trusted variants or .match from Schema.TaggedUnion/Schema.toTaggedUnion for Schema-owned variants. For other admitted tagged unions, use Match.value with Match.tag or Match.tagsExhaustive. Preserve every existing case and any intentional fallback.",
 		},
 	},
 	createOnce(context) {

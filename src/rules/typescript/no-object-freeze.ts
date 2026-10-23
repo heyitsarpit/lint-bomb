@@ -27,7 +27,7 @@ export const noObjectFreezeRule = defineRule({
 		},
 		messages: {
 			objectFreeze:
-				"Review this Object.freeze call at its owner boundary. It may be valid for an observable snapshot or admission proof.",
+				"Review the ownership guarantee behind this Object.freeze call. Remove unnecessary freezing of internal trusted values; retain freezing required by an observable contract. Capture owned representations of retained mutable input and publish detached values when isolation is required. Shallow freezing alone does not protect nested mutable values.",
 		},
 	},
 	createOnce(context) {

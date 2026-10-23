@@ -113,7 +113,7 @@ export const noOptionalDomainPropertiesRule = defineRule({
 		},
 		messages: {
 			domainProperty:
-				"Domain properties must be required and non-nullish. Use Option<T> for expected absence.",
+				"Use a required Option for independent absence. Put state-specific required fields in their variant: Data.TaggedEnum for trusted states or Schema.TaggedUnion for admitted states. Normalize wire omission, null, and undefined with Schema.OptionFromOptionalNullOr only when they mean the same thing; preserve distinctions required by the protocol.",
 		},
 		schema: [
 			{

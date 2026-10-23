@@ -5,6 +5,12 @@ const tester = createRuleTester("no-nullish-function-contracts");
 
 tester.run("no-nullish-function-contracts-regression", noNullishFunctionContractsRule, {
 	valid: [
+		"function find(value = \"fallback\"): string { return value; }",
+		"const list = (limit = 20) => repository.list(limit);",
+		"function list(limit: number = 20): number { return limit; }",
+		"function list({ limit = 20 } = {}): number { return limit; }",
+		"class Pager { list(limit = 20): number { return limit; } }",
+		"class Pager { constructor(public limit: number = 20) {} }",
 		"function find(value: string): string { return value; }",
 		"function find(value: Option.Option<string>): Result.Result<string, Error> { return result; }",
 		"type Maybe<T> = Option.Option<T>; function find(value: Maybe<string>): Maybe<string> { return value; }",
@@ -18,7 +24,9 @@ tester.run("no-nullish-function-contracts-regression", noNullishFunctionContract
 	],
 	invalid: [
 		{ code: "function find(value?: string): string { return value ?? \"fallback\"; }", errors: [{ messageId: "nullishContract" }] },
-		{ code: "function find(value = \"fallback\"): string { return value; }", errors: [{ messageId: "nullishContract" }] },
+		{ code: "function find(value: string | null = \"fallback\"): string { return value ?? \"fallback\"; }", errors: [{ messageId: "nullishContract" }] },
+		{ code: "function find(value: string | undefined = \"fallback\"): string { return value; }", errors: [{ messageId: "nullishContract" }] },
+		{ code: "function find(value = \"fallback\"): string | undefined { return value; }", errors: [{ messageId: "nullishContract" }] },
 		{ code: "function find(value: string | undefined): string { return value ?? \"fallback\"; }", errors: [{ messageId: "nullishContract" }] },
 		{ code: "function find(value: string | null): string { return value ?? \"fallback\"; }", errors: [{ messageId: "nullishContract" }] },
 		{ code: "function find(value: Maybe<string>): Maybe<string> { return value; } type Maybe<T> = T | undefined;", errors: [{ messageId: "nullishContract" }, { messageId: "nullishContract" }] },

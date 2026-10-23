@@ -172,8 +172,8 @@ Retain `Option` when absence remains meaningful. Invalid present input must not 
 **Diagnostic:** “Choose where this default applies. A constructor default does not admit missing
 wire input. Use a decoding default only when omission has that meaning.”
 
-**Current coverage:** nullish-contract rules report defaulted parameters, but cannot infer whether
-their domain meaning is valid. P04/P05 and SR017/SR075 cover unsafe fallback decisions.
+**Current coverage:** nullish-contract rules allow default parameters and still check explicit
+nullish annotations. They do not establish whether a fallback preserves the boundary contract. P04/P05 and SR017/SR075 cover unsafe fallback decisions.
 Do not mechanically replace `||` with `??`, or a parameter default with an `Option`.
 
 ### D8. Derive comparison and tests only when their laws fit
@@ -821,17 +821,18 @@ nested keyword and root scope.
 [Detector](../src/rules/typescript/no-nullish-function-contracts.ts)
 [Fixtures](../src/rules/typescript/no-nullish-function-contracts.test.ts)
 
-**Detect:** Reports optional/default parameters and any null/undefined recursively in function
+**Detect:** Reports optional parameters and explicit null/undefined recursively in function
 inputs/outputs, including aliases, Promise payload, arrays, tuple, conditional types, and Effect
-channels. No path scope. Does not scan object properties.
+channels. Default parameters are allowed, but explicit nullish annotations on them are still checked.
+No path scope. Does not scan object properties.
 
 **Prescribe:** Use Option and Option.match for internal expected absence; Result and Result.match
 for pure recoverable failure; Effect<A, E, R> for effectful failure. Combine independent concepts as
 Effect<Option<A>, E, R>. At ingress use Schema.OptionFromOptionalNullOr only if
 missing/null/undefined share one absence meaning.
 
-**Message / limit:** Much broader than “hidden domain absence”: it flags normal optional/default API
-parameters and public/wire contracts. Keep those where part of the contract; normalize to required
+**Message / limit:** Broader than “hidden domain absence”: it still flags optional API parameters
+and explicitly nullish public/wire contracts. It does not reject a parameter merely for having a default. Keep those where part of the contract; normalize to required
 domain Option at an adapter. Narrow to configured domain signatures or make it a review signal. Do
 not replace every Promise/Effect nullish type.
 
@@ -1067,8 +1068,12 @@ ternaries, configured threshold.
 **Detect:** Flags any conditional expression beneath another conditional subtree, except across
 function boundary; even a call argument inside an outer branch counts.
 
-**Prescribe:** Use direct if/switch for sequential logic or name a meaningful intermediate. Use
-Option.match/Result.match/tagged match only when handling those actual types.
+**Prescribe:** Use ordinary if branches or a named intermediate decision for simple control flow.
+Use $match from Data.taggedEnum for trusted tagged variants, or .match from Schema.TaggedUnion or
+Schema.toTaggedUnion for Schema-owned variants. Use Option.match, Result.match, or Exit.match for
+those respective values. Use Match.value/type with Match.when when
+structural or predicate cases are clearer; use exhaustive handling or an intentional fallback
+according to the contract. Preserve branch laziness and evaluation order.
 
 **Message / limit:** Clear style signal; don’t add Effect/domain model to simplify a small
 expression.

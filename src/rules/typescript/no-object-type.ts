@@ -16,7 +16,7 @@ export const noObjectTypeRule = defineRule({
 		},
 		messages: {
 			objectType:
-				"The TypeScript `object` type is forbidden. Use a named owner type or an explicit domain contract.",
+				"The TypeScript object type does not describe the facts this consumer needs. Declare the required protocol fields or preserve the input/output relationship with a generic. A pure value needs no state owner, and giving an equally broad type a name does not strengthen its contract.",
 		},
 		schema: [
 			{

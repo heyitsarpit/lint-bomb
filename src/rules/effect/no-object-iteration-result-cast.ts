@@ -78,14 +78,14 @@ function hasAdjacentSafetyComment(sourceCode: SourceCode, node: ESTree.Node): bo
 	}
 }
 
-/** Require per-element admission before asserting Object.entries/values into a domain token array. */
+/** Preserve established collection contracts rather than asserting iteration results. */
 export const noObjectIterationResultCastRule = defineRule({
 	meta: {
 		type: "problem",
 		docs: { description: "Disallow direct casts of Object.entries/values results into domain collections." },
 		messages: {
 			iterationCast:
-				"Object.entries/values widens element identity. Admit each element with a schema or predicate before asserting the collection type.",
+				"This collection assertion recreates element types after iteration. Use Record.toEntries or Record.values from effect when their inferred types preserve the required relationships, or preserve those relationships in the collection's declared contract. Decode genuinely external elements with Schema at admission; do not revalidate trusted values merely to remove a cast.",
 		},
 	},
 	createOnce(context) {
