@@ -15,6 +15,14 @@ tester.run("no-numeric-duration", noNumericDurationRule, {
 	],
 	invalid: [
 		{
+			code: 'import { sleep } from "effect/Effect"; sleep(100);',
+			errors: [{ messageId: "duration" }],
+		},
+		{
+			code: 'import { Schedule } from "effect"; const fixed = Schedule.fixed; fixed(100);',
+			errors: [{ messageId: "duration" }],
+		},
+		{
 			code: 'import { Effect } from "effect"; Effect.sleep(100);',
 			errors: [{ messageId: "duration" }],
 		},

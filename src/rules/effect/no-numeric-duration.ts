@@ -2,7 +2,7 @@ import { defineRule } from "@oxlint/plugins";
 
 import type { ESTree } from "@oxlint/plugins";
 
-import { isImportedFromEffect } from "../../shared/effect/effect-import.ts";
+import { importedEffectFunctionName } from "../../shared/effect/effect-import.ts";
 
 const effectDurationMethods = new Set([
 	"cachedInvalidateWithTTL",
@@ -20,13 +20,6 @@ const scheduleDurationMethods = new Set([
 	"spaced",
 	"windowed",
 ]);
-
-function memberName(expression: ESTree.MemberExpression): string | null {
-	if (!expression.computed && expression.property.type === "Identifier") return expression.property.name;
-	return expression.computed && expression.property.type === "Literal" && typeof expression.property.value === "string"
-		? expression.property.value
-		: null;
-}
 
 function unwrapExpression(expression: ESTree.Expression): ESTree.Expression {
 	let current = expression;
@@ -96,25 +89,18 @@ export const noNumericDurationRule = defineRule({
 	createOnce(context) {
 		return {
 			CallExpression(node: ESTree.CallExpression) {
-				const callee = node.callee;
-				if (
-					callee.type !== "MemberExpression"
-				) {
-					return;
-				}
-
-				const method = memberName(callee);
+				const effectMethod = importedEffectFunctionName(
+					context.sourceCode, node.callee, new Set(["Effect"]),
+					new Set([...effectDurationMethods, "sleep", "timeoutOrElse"]),
+				);
+				const scheduleMethod = importedEffectFunctionName(
+					context.sourceCode, node.callee, new Set(["Schedule"]),
+					new Set([...scheduleDurationMethods, "upTo"]),
+				);
+				const method = effectMethod ?? scheduleMethod;
 				if (method === null) return;
-				const isEffect = isImportedFromEffect(
-					context.sourceCode,
-					callee.object,
-					new Set(["Effect"]),
-				);
-				const isSchedule = isImportedFromEffect(
-					context.sourceCode,
-					callee.object,
-					new Set(["Schedule"]),
-				);
+				const isEffect = effectMethod !== null;
+				const isSchedule = scheduleMethod !== null;
 
 				let duration: ESTree.Expression | ESTree.SpreadElement | undefined;
 				if (isEffect && method === "sleep") {

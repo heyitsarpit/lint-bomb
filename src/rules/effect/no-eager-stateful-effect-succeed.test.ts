@@ -16,7 +16,16 @@ tester.run("no-eager-stateful-effect-succeed", noEagerStatefulEffectSucceedRule,
     'import { Effect } from "effect"; function make() { const result = { count: 0 }; return Effect.succeed(++result.count); }',
     'import { Effect } from "effect"; function make() { let count = 0; return Effect.succeed(++count); }',
     'import { Effect } from "effect"; function make() { const state = {}; { return Effect.succeed(state.value = 1); } }',
+    'import { Effect } from "effect"; function make() { let count = 0; return Effect.succeed(([count] = [1])); }',
+    'import { Effect } from "effect"; function make() { let count = 0; return Effect.succeed(({ count } = input)); }',
+    'import { Effect } from "effect"; function make() { let count = 0; return Effect.succeed(({ count = 1 } = input)); }',
+    'import { Effect } from "effect"; function make() { let count = 0; return Effect.succeed(([[{ count }]] = input)); }',
+    'import { Effect } from "effect"; function make() { let rest = []; return Effect.succeed(([...rest] = input)); }',
+    'import { Effect } from "effect"; function make() { let rest = {}; return Effect.succeed(({ ...rest } = input)); }',
+    'import { Effect } from "effect"; function make() { let local = 0; return Effect.succeed(([local] = [1])); }',
+    'import { Effect } from "effect"; const make = () => Effect.sync(() => ([count] = [1]));',
     'import { Effect } from "effect"; Effect.gen(function* () { return yield* Effect.succeed(++state.count); });',
+    'import { Effect } from "effect"; Effect.gen({ self: {} }, function* () { return yield* Effect.succeed(++state.count); });',
     'import { Effect } from "effect"; Effect.fn("run")(function* () { return yield* Effect.succeed(++state.count); });',
     'import { Effect } from "effect"; Effect.fnUntraced(function* () { return yield* Effect.succeed(++state.count); });',
     'import { Effect } from "effect"; Effect.sync(() => Effect.succeed(++state.count));',
@@ -27,6 +36,8 @@ tester.run("no-eager-stateful-effect-succeed", noEagerStatefulEffectSucceedRule,
     'import { Effect } from "effect"; Effect.succeed(() => ++state.count);',
     'import { Effect, Ref } from "effect"; Effect.succeed(Ref.make(0));',
     'import { Effect } from "effect"; function make(Effect) { return Effect.succeed(++state.count); }',
+    'import { flatMap, succeed } from "effect/Effect"; flatMap(run, () => succeed(++state.count));',
+    'import { succeed } from "effect/Effect"; function local(succeed) { succeed(++state.count); }',
     "const Effect = { succeed: value => value }; Effect.succeed(++state.count);",
     {
       code: 'import { Effect } from "effect"; Effect.succeed(++state.count);',
@@ -34,6 +45,14 @@ tester.run("no-eager-stateful-effect-succeed", noEagerStatefulEffectSucceedRule,
     },
   ],
   invalid: [
+    {
+      code: 'import { succeed } from "effect/Effect"; succeed(++state.count);',
+      errors: [{ messageId: "eager" }],
+    },
+    {
+      code: 'import { Effect } from "effect"; const succeed = Effect.succeed; succeed(++state.count);',
+      errors: [{ messageId: "eager" }],
+    },
     {
       code: 'import { Effect } from "effect"; Effect.fnUntracedEager(function* () { return yield* Effect.succeed(++state.count); });',
       errors: [{ messageId: "eager" }],
@@ -44,6 +63,10 @@ tester.run("no-eager-stateful-effect-succeed", noEagerStatefulEffectSucceedRule,
     },
     {
       code: 'import { Effect } from "effect"; Effect.succeed(state.revision++);',
+      errors: [{ messageId: "eager" }],
+    },
+    {
+      code: 'import { Effect } from "effect"; let count = 0; Effect.fn("run")(function* () { yield* Effect.void; }, (effect) => Effect.succeed(++count));',
       errors: [{ messageId: "eager" }],
     },
     {
@@ -68,6 +91,30 @@ tester.run("no-eager-stateful-effect-succeed", noEagerStatefulEffectSucceedRule,
     },
     {
       code: 'import { Effect } from "effect"; Effect.succeed([++state.count, state.value = next]);',
+      errors: [{ messageId: "eager" }],
+    },
+    {
+      code: 'import { Effect } from "effect"; let count = 0; const make = () => Effect.succeed(([count] = [1]));',
+      errors: [{ messageId: "eager" }],
+    },
+    {
+      code: 'import { Effect } from "effect"; let count = 0; const make = () => Effect.succeed(({ count } = input));',
+      errors: [{ messageId: "eager" }],
+    },
+    {
+      code: 'import { Effect } from "effect"; let count = 0; const make = () => Effect.succeed(({ count = 1 } = input));',
+      errors: [{ messageId: "eager" }],
+    },
+    {
+      code: 'import { Effect } from "effect"; let state = { count: 0 }; const make = () => Effect.succeed(({ count: state.count } = input));',
+      errors: [{ messageId: "eager" }],
+    },
+    {
+      code: 'import { Effect } from "effect"; let rest = []; const make = () => Effect.succeed(([...rest] = input));',
+      errors: [{ messageId: "eager" }],
+    },
+    {
+      code: 'import { Effect } from "effect"; let rest = {}; const make = () => Effect.succeed(({ ...rest } = input));',
       errors: [{ messageId: "eager" }],
     },
     {

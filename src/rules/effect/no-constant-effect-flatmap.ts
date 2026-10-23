@@ -2,8 +2,9 @@ import { defineRule } from "@oxlint/plugins";
 
 import type { ESTree, Scope, SourceCode } from "@oxlint/plugins";
 
-import { isImportedFromEffect } from "../../shared/effect/effect-import.ts";
-import { memberName, unwrapExpression } from "../../shared/effect/effect-call.ts";
+import { importedEffectFunctionName } from "../../shared/effect/effect-import.ts";
+import { unwrapExpression } from "../../shared/effect/effect-call.ts";
+import { resolveVariable } from "../../shared/scope.ts";
 
 type CallbackNode = { readonly params: readonly ESTree.Node[] };
 
@@ -17,22 +18,26 @@ function invalidAnalysis(): ReturnAnalysis {
 	return { constants: new Set(), canCompleteNormally: false, valid: false };
 }
 
+function isGlobalUndefined(sourceCode: SourceCode, node: ESTree.Expression): boolean {
+	if (node.type !== "Identifier" || node.name !== "undefined") return false;
+	const binding = resolveVariable(sourceCode, node);
+	return binding === null || binding.defs.length === 0;
+}
+
 function constantSucceedValue(sourceCode: SourceCode, node: ESTree.Expression): string | null {
 	const value = unwrapExpression(node);
 	if (value.type !== "CallExpression" || !isEffectSucceed(sourceCode, value) || value.arguments.length !== 1) return null;
 	const argument = value.arguments[0];
 	if (argument === undefined || argument.type === "SpreadElement") return null;
 	const unwrappedArgument = unwrapExpression(argument);
-	return unwrappedArgument.type === "Literal" ||
-		(unwrappedArgument.type === "Identifier" && unwrappedArgument.name === "undefined")
+	return (unwrappedArgument.type === "Literal" && !("regex" in unwrappedArgument)) ||
+		isGlobalUndefined(sourceCode, unwrappedArgument)
 		? sourceCode.getText(unwrappedArgument)
 		: null;
 }
 
 function isEffectSucceed(sourceCode: SourceCode, node: ESTree.CallExpression): boolean {
-	const callee = unwrapExpression(node.callee);
-	return callee.type === "MemberExpression" && memberName(callee) === "succeed" &&
-		isImportedFromEffect(sourceCode, callee.object, new Set(["Effect"]));
+	return importedEffectFunctionName(sourceCode, node.callee, new Set(["Effect"]), new Set(["succeed"])) === "succeed";
 }
 
 function parameterIsUsed(sourceCode: SourceCode, parameter: ESTree.Node): boolean {
@@ -129,9 +134,7 @@ export const noConstantEffectFlatMapRule = defineRule({
 	createOnce(context) {
 		return {
 			CallExpression(node: ESTree.CallExpression) {
-				const callee = unwrapExpression(node.callee);
-				if (callee.type !== "MemberExpression" || memberName(callee) !== "flatMap" ||
-					!isImportedFromEffect(context.sourceCode, callee.object, new Set(["Effect"]))) return;
+				if (importedEffectFunctionName(context.sourceCode, node.callee, new Set(["Effect"]), new Set(["flatMap"])) !== "flatMap") return;
 				const callback = node.arguments.length === 1 ? node.arguments[0] : node.arguments[1];
 				if (callback !== undefined && callback.type !== "SpreadElement" && returnedSucceed(context.sourceCode, callback)) {
 					context.report({ node, messageId: "constant" });

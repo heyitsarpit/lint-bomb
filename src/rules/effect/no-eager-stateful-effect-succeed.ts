@@ -3,14 +3,12 @@ import { defineRule } from "@oxlint/plugins";
 import type { ESTree, SourceCode } from "@oxlint/plugins";
 
 import { resolveVariable } from "../../shared/scope.ts";
-import { isImportedFromEffect } from "../../shared/effect/effect-import.ts";
-import { memberName, unwrapExpression } from "../../shared/effect/effect-call.ts";
-import { isLazyEffectWorkflowCallee } from "../../shared/effect/effect-workflow.ts";
+import { importedEffectFunctionName } from "../../shared/effect/effect-import.ts";
+import { unwrapExpression } from "../../shared/effect/effect-call.ts";
+import { isEffectDeferredCallback, isLazyEffectWorkflowCallback } from "../../shared/effect/effect-workflow.ts";
 import { isTestFile } from "../../shared/file-scope.ts";
 
 type FunctionNode = ESTree.Function | ESTree.ArrowFunctionExpression;
-
-const executionCallbacks = new Set(["sync", "suspend", "map", "flatMap", "tap", "andThen"]);
 
 function enclosingFunction(node: ESTree.Node): FunctionNode | null {
   let current = node.parent;
@@ -27,27 +25,23 @@ function enclosingFunction(node: ESTree.Node): FunctionNode | null {
 }
 
 function isExecutedCallback(sourceCode: SourceCode, fn: FunctionNode): boolean {
-  let current: ESTree.Node = fn;
-  while (
-    current.parent?.type === "ParenthesizedExpression" ||
-    current.parent?.type === "TSAsExpression" ||
-    current.parent?.type === "TSSatisfiesExpression"
-  ) {
-    current = current.parent;
-  }
-  const parent = current.parent;
-  if (
-    parent?.type !== "CallExpression" ||
-    !parent.arguments.some((argument) => argument === current)
-  )
-    return false;
-  if (isLazyEffectWorkflowCallee(sourceCode, parent.callee)) return true;
-  const callee = unwrapExpression(parent.callee);
-  return (
-    callee.type === "MemberExpression" &&
-    executionCallbacks.has(memberName(callee) ?? "") &&
-    isImportedFromEffect(sourceCode, callee.object, new Set(["Effect"]))
-  );
+  return isLazyEffectWorkflowCallback(sourceCode, fn) || isEffectDeferredCallback(sourceCode, fn);
+}
+
+function assignmentTargetLeaves(target: ESTree.Node): ESTree.Node[] {
+	if (target.type === "ArrayPattern") {
+		return target.elements.flatMap((element) => element === null ? [] : assignmentTargetLeaves(element));
+	}
+	if (target.type === "ObjectPattern") {
+		return target.properties.flatMap((property) =>
+			property.type === "RestElement"
+				? assignmentTargetLeaves(property.argument)
+				: assignmentTargetLeaves(property.value),
+		);
+	}
+	if (target.type === "AssignmentPattern") return assignmentTargetLeaves(target.left);
+	if (target.type === "RestElement") return assignmentTargetLeaves(target.argument);
+	return [target];
 }
 
 function succeedArgument(sourceCode: SourceCode, node: ESTree.Node): ESTree.Node | null {
@@ -56,12 +50,9 @@ function succeedArgument(sourceCode: SourceCode, node: ESTree.Node): ESTree.Node
   let current = node.parent;
   while (current !== null && current !== fn) {
     if (current.type === "CallExpression") {
-      const callee = unwrapExpression(current.callee);
       const argument = current.arguments[0];
       if (
-        callee.type === "MemberExpression" &&
-        memberName(callee) === "succeed" &&
-        isImportedFromEffect(sourceCode, callee.object, new Set(["Effect"])) &&
+        importedEffectFunctionName(sourceCode, current.callee, new Set(["Effect"]), new Set(["succeed"])) === "succeed" &&
         argument !== undefined &&
         argument.type !== "SpreadElement" &&
         node.start >= argument.start &&
@@ -114,7 +105,7 @@ export const noEagerStatefulEffectSucceedRule = defineRule({
       const argument = succeedArgument(context.sourceCode, node);
       if (argument === null || reported.has(argument)) return;
       const target = node.type === "AssignmentExpression" ? node.left : node.argument;
-      if (!writesExternalBinding(context.sourceCode, target, node)) return;
+			if (!assignmentTargetLeaves(target).some((leaf) => writesExternalBinding(context.sourceCode, leaf, node))) return;
       reported.add(argument);
       context.report({ node: argument, messageId: "eager" });
     };

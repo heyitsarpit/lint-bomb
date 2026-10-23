@@ -5,6 +5,10 @@ const tester = createRuleTester("no-effect-runner-in-domain");
 
 tester.run("no-effect-runner-in-domain", noEffectRunnerInDomainRule, {
 	valid: [
+		{
+			code: 'import { runPromise as run } from "effect/Effect"; function local(run, program) { run(program); }',
+			filename: "/project/packages/flow-state-rewrite/src/implementation/live.ts",
+		},
 		"const worker = { runSync() {} }; worker.runSync();",
 		{
 			code: 'const first = second; const second = first; first.runPromise(effect);',
@@ -49,6 +53,16 @@ tester.run("no-effect-runner-in-domain", noEffectRunnerInDomainRule, {
 		},
 	],
 	invalid: [
+		{
+			code: 'import { runPromise as run } from "effect/Effect"; run(program);',
+			filename: "/project/packages/flow-state-rewrite/src/implementation/live.ts",
+			errors: [{ messageId: "runner" }],
+		},
+		{
+			code: 'import { runPromise } from "effect/Effect"; const execute = runPromise; execute(program);',
+			filename: "/project/packages/flow-state-rewrite/src/implementation/live.ts",
+			errors: [{ messageId: "runner" }],
+		},
 		{
 			code: 'import { Effect } from "effect"; Effect.gen(function* () { yield* Effect.runPromise(Effect.succeed(1)); });',
 			filename: "/project/packages/flow-state/src/core/orchestrator/orchestrator-system.ts",

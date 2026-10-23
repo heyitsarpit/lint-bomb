@@ -141,7 +141,9 @@ function typeLiteralMembers(
 function propertyName(node: TypeNode): string | null {
 	if (node.type !== "TSPropertySignature") return null;
 	const key = (node as TypeNode & { key: TypeNode }).key;
-	if (key.type === "Identifier") return (key as TypeNode & { name: string }).name;
+	if (key.type === "Identifier" && !(node as ESTree.TSPropertySignature).computed) {
+		return (key as TypeNode & { name: string }).name;
+	}
 	if (key.type === "Literal") {
 		const value = (key as TypeNode & { value: unknown }).value;
 		return typeof value === "string" ? value : null;

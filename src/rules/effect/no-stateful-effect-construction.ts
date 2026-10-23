@@ -2,11 +2,19 @@ import { defineRule } from "@oxlint/plugins";
 
 import { resolveVariable } from "../../shared/scope.ts";
 
-import type { ESTree, SourceCode } from "@oxlint/plugins";
+import type { ESTree, SourceCode, Variable } from "@oxlint/plugins";
 
-import { isImportedFromEffect } from "../../shared/effect/effect-import.ts";
+import {
+  importedEffectFunctionName,
+  isImportedFromEffect,
+} from "../../shared/effect/effect-import.ts";
 import { memberName, unwrapExpression } from "../../shared/effect/effect-call.ts";
-import { isLazyEffectWorkflowCallee } from "../../shared/effect/effect-workflow.ts";
+import {
+  isEffectDeferredCallbackArgument,
+  isEagerEffectWorkflowCallback,
+  isEffectDeferredCallback,
+  isSelfRecursiveFunctionReference,
+} from "../../shared/effect/effect-workflow.ts";
 import { isTestFile } from "../../shared/file-scope.ts";
 
 type FunctionNode = ESTree.ArrowFunctionExpression | ESTree.Function;
@@ -15,9 +23,10 @@ type FunctionState = {
   readonly node: FunctionNode;
   readonly effectReturning: boolean;
   readonly lazyCallback: boolean;
+  readonly eagerCallback: boolean;
+  readonly eagerNodes: ReadonlySet<ESTree.Node>;
 };
 
-const lazyCallbacks = new Set(["sync", "suspend", "map", "flatMap", "tap", "andThen", "forEach"]);
 // Constructor calls return an Effect; namespace membership alone is insufficient evidence.
 const effectConstructors = new Set([
   "succeed",
@@ -132,24 +141,78 @@ function isEffectReturningFunction(sourceCode: SourceCode, node: FunctionNode): 
 }
 
 function isLazyEffectCallback(sourceCode: SourceCode, node: FunctionNode): boolean {
+  if (isEffectDeferredCallback(sourceCode, node)) return true;
+  const variable = localFunctionBinding(sourceCode, node);
+  if (variable === null || variable.defs.length !== 1) return false;
+  let deferredReadCount = 0;
+  for (const reference of variable.references) {
+    if (reference.isWrite()) {
+      if (!reference.init) return false;
+      continue;
+    }
+    if (!reference.isRead()) continue;
+    if (isEffectDeferredCallbackArgument(sourceCode, reference.identifier)) {
+      deferredReadCount += 1;
+      continue;
+    }
+    if (
+      node.type === "FunctionDeclaration" &&
+      isSelfRecursiveFunctionReference(sourceCode, reference.identifier, node)
+    )
+      continue;
+    return false;
+  }
+  return deferredReadCount > 0;
+}
+
+function localFunctionBinding(sourceCode: SourceCode, node: FunctionNode): Variable | null {
+  if (node.type === "FunctionDeclaration") {
+    if (
+      node.id === null ||
+      node.parent.type === "ExportNamedDeclaration" ||
+      node.parent.type === "ExportDefaultDeclaration"
+    )
+      return null;
+    const variable = resolveVariable(sourceCode, node.id);
+    return variable?.defs.length === 1 &&
+      variable.defs[0]?.type === "FunctionName" &&
+      variable.defs[0].node === node
+      ? variable
+      : null;
+  }
+
   let parent: ESTree.Node = node.parent;
   while (
     parent.type === "ParenthesizedExpression" ||
     parent.type === "TSAsExpression" ||
     parent.type === "TSSatisfiesExpression" ||
+    parent.type === "TSTypeAssertion" ||
     parent.type === "TSNonNullExpression" ||
     parent.type === "TSInstantiationExpression"
   ) {
     parent = parent.parent;
   }
-  if (parent.type !== "CallExpression") return false;
-  const callee = unwrapExpression(parent.callee);
-  if (isLazyEffectWorkflowCallee(sourceCode, callee)) return true;
-  return (
-    callee.type === "MemberExpression" &&
-    isImportedFromEffect(sourceCode, callee.object, new Set(["Effect"])) &&
-    lazyCallbacks.has(memberName(callee) ?? "")
-  );
+  if (
+    parent.type !== "VariableDeclarator" ||
+    parent.init === null ||
+    parent.id.type !== "Identifier" ||
+    unwrapExpression(parent.init) !== node ||
+    parent.parent.type !== "VariableDeclaration" ||
+    parent.parent.kind !== "const"
+  ) {
+    return null;
+  }
+  if (
+    parent.parent.parent.type === "ExportNamedDeclaration" ||
+    parent.parent.parent.type === "ExportDefaultDeclaration"
+  )
+    return null;
+  const variable = resolveVariable(sourceCode, parent.id);
+  return variable?.defs.length === 1 &&
+    variable.defs[0]?.type === "Variable" &&
+    variable.defs[0].node === parent
+    ? variable
+    : null;
 }
 
 function rootIdentifier(expression: ESTree.Expression): ESTree.IdentifierReference | null {
@@ -247,6 +310,284 @@ function isInsideEffectSucceed(sourceCode: SourceCode, node: ESTree.Node): boole
   return false;
 }
 
+function isSynchronousSuccessYield(sourceCode: SourceCode, node: ESTree.YieldExpression): boolean {
+  if (!node.delegate || node.argument === null) return false;
+  const argument = unwrapExpression(node.argument);
+  if (
+    argument.type === "CallExpression" &&
+    importedEffectFunctionName(
+      sourceCode,
+      argument.callee,
+      new Set(["Effect"]),
+      new Set(["succeed"]),
+    ) === "succeed"
+  ) {
+    return true;
+  }
+  return (
+    argument.type === "MemberExpression" &&
+    memberName(argument) === "void" &&
+    isImportedFromEffect(sourceCode, argument.object, new Set(["Effect"]))
+  );
+}
+
+function childNodes(node: ESTree.Node): ESTree.Node[] {
+  const children: ESTree.Node[] = [];
+  for (const [key, value] of Object.entries(node)) {
+    if (
+      key === "parent" ||
+      key === "loc" ||
+      key === "range" ||
+      key === "tokens" ||
+      key === "comments"
+    )
+      continue;
+    if (Array.isArray(value)) {
+      for (const child of value) {
+        if (isNode(child)) children.push(child);
+      }
+    } else if (isNode(value)) {
+      children.push(value);
+    }
+  }
+  return children.sort((left, right) => left.start - right.start);
+}
+
+function isNode(value: unknown): value is ESTree.Node {
+  return typeof value === "object" && value !== null && "type" in value;
+}
+
+function mergePrefixes(...prefixes: readonly ReadonlySet<boolean>[]): Set<boolean> {
+  return new Set(prefixes.flatMap((prefix) => [...prefix]));
+}
+
+function isLoopStatement(node: ESTree.Node): boolean {
+  return (
+    node.type === "DoWhileStatement" ||
+    node.type === "ForInStatement" ||
+    node.type === "ForOfStatement" ||
+    node.type === "ForStatement" ||
+    node.type === "WhileStatement"
+  );
+}
+
+function isBreakForSwitch(
+  node: ESTree.BreakStatement,
+  switchNode: ESTree.SwitchStatement,
+): boolean {
+  if (node.label !== null) {
+    let labeledNode: ESTree.Node = switchNode;
+    let current: ESTree.Node | null = switchNode.parent;
+    while (current?.type === "LabeledStatement" && current.body === labeledNode) {
+      if (current.label.name === node.label.name) return true;
+      labeledNode = current;
+      current = current.parent;
+    }
+    return false;
+  }
+  let current: ESTree.Node | null = node.parent;
+  while (current !== null) {
+    if (current.type === "SwitchStatement" || isLoopStatement(current)) {
+      return current === switchNode;
+    }
+    if (
+      current.type === "ArrowFunctionExpression" ||
+      current.type === "FunctionDeclaration" ||
+      current.type === "FunctionExpression"
+    ) {
+      return false;
+    }
+    current = current.parent;
+  }
+  return false;
+}
+
+function visitEagerPrefix(
+  sourceCode: SourceCode,
+  node: ESTree.Node,
+  callback: FunctionNode,
+  prefixes: ReadonlySet<boolean>,
+  eagerNodes: Set<ESTree.Node>,
+  switchNode: ESTree.SwitchStatement | null = null,
+  switchBreakPrefixes: Set<boolean> | null = null,
+  labeledBreakPrefixes: ReadonlyMap<string, Set<boolean>> = new Map(),
+): Set<boolean> {
+  if (prefixes.size === 0) return new Set();
+  if (
+    node !== callback &&
+    (node.type === "ArrowFunctionExpression" ||
+      node.type === "FunctionExpression" ||
+      node.type === "FunctionDeclaration")
+  )
+    return new Set(prefixes);
+
+  const visit = (child: ESTree.Node, input = prefixes) =>
+    visitEagerPrefix(
+      sourceCode,
+      child,
+      callback,
+      input,
+      eagerNodes,
+      switchNode,
+      switchBreakPrefixes,
+      labeledBreakPrefixes,
+    );
+  const visitSequence = (nodes: readonly ESTree.Node[], input = prefixes) => {
+    let current = new Set(input);
+    for (const child of nodes) {
+      current = visit(child, current);
+      if (current.size === 0) break;
+    }
+    return current;
+  };
+
+  if (node.type === "BlockStatement" || node.type === "Program") {
+    return visitSequence(node.body);
+  }
+  if (node.type === "LabeledStatement") {
+    const exits = new Set<boolean>();
+    const labels = new Map(labeledBreakPrefixes);
+    labels.set(node.label.name, exits);
+    const remaining = visitEagerPrefix(
+      sourceCode,
+      node.body,
+      callback,
+      prefixes,
+      eagerNodes,
+      switchNode,
+      switchBreakPrefixes,
+      labels,
+    );
+    return mergePrefixes(remaining, exits);
+  }
+  if (node.type === "IfStatement") {
+    const afterTest = visit(node.test);
+    return mergePrefixes(
+      visit(node.consequent, afterTest),
+      node.alternate === null ? afterTest : visit(node.alternate, afterTest),
+    );
+  }
+  if (node.type === "ConditionalExpression") {
+    const afterTest = visit(node.test);
+    return mergePrefixes(visit(node.consequent, afterTest), visit(node.alternate, afterTest));
+  }
+  if (node.type === "LogicalExpression") {
+    const afterLeft = visit(node.left);
+    return mergePrefixes(afterLeft, visit(node.right, afterLeft));
+  }
+  if (node.type === "SwitchStatement") {
+    const afterDiscriminant = visit(node.discriminant);
+    const directEntries: Set<boolean>[] = [];
+    let unmatchedPrefix = new Set(afterDiscriminant);
+    let defaultIndex = -1;
+    for (const [index, item] of node.cases.entries()) {
+      if (item.test === null) {
+        defaultIndex = index;
+        directEntries.push(new Set());
+      } else {
+        unmatchedPrefix = visit(item.test, unmatchedPrefix);
+        directEntries.push(new Set(unmatchedPrefix));
+      }
+    }
+    if (defaultIndex !== -1) directEntries[defaultIndex] = new Set(unmatchedPrefix);
+
+    let fallthrough = new Set<boolean>();
+    const switchExits = new Set<boolean>();
+    const visitSwitchSequence = (
+      statements: readonly ESTree.Statement[],
+      input: ReadonlySet<boolean>,
+      breaks: Set<boolean>,
+    ) => {
+      let current = new Set(input);
+      for (const statement of statements) {
+        current = visitEagerPrefix(
+          sourceCode,
+          statement,
+          callback,
+          current,
+          eagerNodes,
+          node,
+          breaks,
+          labeledBreakPrefixes,
+        );
+        if (current.size === 0) break;
+      }
+      return current;
+    };
+    for (const [index, item] of node.cases.entries()) {
+      const entry = mergePrefixes(directEntries[index] ?? [], fallthrough);
+      const branchBreaks = new Set<boolean>();
+      fallthrough = visitSwitchSequence(item.consequent, entry, branchBreaks);
+      for (const prefix of branchBreaks) switchExits.add(prefix);
+    }
+
+    const outcomes = mergePrefixes(switchExits, fallthrough);
+    return defaultIndex === -1 ? mergePrefixes(outcomes, unmatchedPrefix) : outcomes;
+  }
+  if (node.type === "ForStatement") {
+    let afterTest = prefixes;
+    if (node.init !== null) afterTest = visit(node.init, afterTest);
+    if (node.test !== null) afterTest = visit(node.test, afterTest);
+    const afterBody = visit(node.body, afterTest);
+    const afterUpdate = node.update === null ? afterBody : visit(node.update, afterBody);
+    return mergePrefixes(afterTest, afterUpdate);
+  }
+  if (node.type === "WhileStatement") {
+    const afterTest = visit(node.test);
+    return mergePrefixes(afterTest, visit(node.body, afterTest));
+  }
+  if (node.type === "DoWhileStatement") {
+    return visit(node.test, visit(node.body));
+  }
+  if (node.type === "ForInStatement" || node.type === "ForOfStatement") {
+    const afterRight = visit(node.right);
+    return mergePrefixes(afterRight, visit(node.body, afterRight));
+  }
+  if (node.type === "ReturnStatement" || node.type === "ThrowStatement") {
+    if (node.argument !== null) visit(node.argument);
+    return new Set();
+  }
+  if (node.type === "BreakStatement") {
+    const labeledExits =
+      node.label === null ? undefined : labeledBreakPrefixes.get(node.label.name);
+    if (labeledExits !== undefined) {
+      for (const prefix of prefixes) labeledExits.add(prefix);
+      return new Set();
+    }
+    if (switchNode !== null && switchBreakPrefixes !== null && isBreakForSwitch(node, switchNode)) {
+      for (const prefix of prefixes) switchBreakPrefixes.add(prefix);
+    }
+    return new Set();
+  }
+  if (node.type === "ContinueStatement") return new Set();
+  if (node.type === "YieldExpression") {
+    const afterArgument = node.argument === null ? new Set(prefixes) : visit(node.argument);
+    return isSynchronousSuccessYield(sourceCode, node) && afterArgument.size > 0
+      ? afterArgument
+      : afterArgument.size > 0
+        ? new Set([false])
+        : afterArgument;
+  }
+
+  const output = visitSequence(childNodes(node));
+  if (
+    output.has(true) &&
+    (node.type === "AssignmentExpression" ||
+      node.type === "UpdateExpression" ||
+      node.type === "CallExpression")
+  )
+    eagerNodes.add(node);
+  return output;
+}
+
+function eagerCallbackNodes(sourceCode: SourceCode, callback: FunctionNode): Set<ESTree.Node> {
+  const nodes = new Set<ESTree.Node>();
+  if (callback.body !== null && callback.body.type === "BlockStatement") {
+    visitEagerPrefix(sourceCode, callback.body, callback, new Set([true]), nodes);
+  }
+  return nodes;
+}
+
 /** Warn on direct captured writes and recognized native collection mutations before execution. */
 export const noStatefulEffectConstructionRule = defineRule({
   meta: {
@@ -263,10 +604,13 @@ export const noStatefulEffectConstructionRule = defineRule({
   createOnce(context) {
     const functions: FunctionState[] = [];
     const enterFunction = (node: FunctionNode) => {
+      const eagerCallback = isEagerEffectWorkflowCallback(context.sourceCode, node);
       functions.push({
         node,
-        effectReturning: isEffectReturningFunction(context.sourceCode, node),
+        effectReturning: isEffectReturningFunction(context.sourceCode, node) || eagerCallback,
         lazyCallback: isLazyEffectCallback(context.sourceCode, node),
+        eagerCallback,
+        eagerNodes: eagerCallback ? eagerCallbackNodes(context.sourceCode, node) : new Set(),
       });
     };
     const exitFunction = () => {
@@ -274,7 +618,14 @@ export const noStatefulEffectConstructionRule = defineRule({
     };
     const reportIfConstruction = (node: ESTree.Node, captured: boolean) => {
       const state = functions.at(-1);
-      if (state === undefined || !state.effectReturning || state.lazyCallback || !captured) return;
+      if (
+        state === undefined ||
+        !state.effectReturning ||
+        state.lazyCallback ||
+        (state.eagerCallback && !state.eagerNodes.has(node)) ||
+        !captured
+      )
+        return;
       context.report({ node, messageId: "construction" });
     };
 
@@ -310,6 +661,7 @@ export const noStatefulEffectConstructionRule = defineRule({
           state !== undefined &&
           state.effectReturning &&
           !state.lazyCallback &&
+          (!state.eagerCallback || state.eagerNodes.has(node)) &&
           isMutatingCall(context.sourceCode, node, state)
         ) {
           context.report({ node, messageId: "construction" });

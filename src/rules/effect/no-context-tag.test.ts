@@ -29,6 +29,10 @@ tester.run("no-context-tag", noContextTagRule, {
 			errors: [{ messageId: "v3Service" }, { messageId: "v3Service" }],
 		},
 		{
+			code: 'import { Context } from "effect"; Context[`Tag`]("Service");',
+			errors: [{ messageId: "v3Service" }],
+		},
+		{
 			code: 'import * as Fx from "effect"; Fx.Context.Tag("Service"); Fx.Effect.Service("Service");',
 			errors: [{ messageId: "v3Service" }, { messageId: "v3Service" }],
 		},

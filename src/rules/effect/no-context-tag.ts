@@ -2,16 +2,10 @@ import { defineRule } from "@oxlint/plugins";
 
 import type { ESTree, SourceCode } from "@oxlint/plugins";
 
+import { memberName } from "../../shared/effect/effect-call.ts";
 import { isImportedFromEffect } from "../../shared/effect/effect-import.ts";
 
 const bannedForms = new Set(["Tag", "GenericTag", "Service"]);
-
-function memberName(node: ESTree.MemberExpression): string | null {
-	if (!node.computed && node.property.type === "Identifier") return node.property.name;
-	return node.computed && node.property.type === "Literal" && typeof node.property.value === "string"
-		? node.property.value
-		: null;
-}
 
 function isBannedContextForm(sourceCode: SourceCode, node: ESTree.MemberExpression): boolean {
 	const property = memberName(node);

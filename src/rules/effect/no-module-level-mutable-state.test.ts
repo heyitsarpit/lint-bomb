@@ -76,6 +76,26 @@ tester.run("no-module-level-mutable-state", noModuleLevelMutableStateRule, {
       options: [{ sourceRoots: ["/application/src"] }],
     },
     {
+      code: "const cache = new Map(); (() => { class Seed { static install() { cache.set('boot', 1); } } Seed.install(); })();",
+      filename: "/application/src/class-initializer.ts",
+      options: [{ sourceRoots: ["/application/src"] }],
+    },
+    {
+      code: "const cache = new Map(); class Seed { static seed() { cache.set('boot', 1); } static install() { Seed.seed(); } } Seed.install();",
+      filename: "/application/src/class-initializer-chain.ts",
+      options: [{ sourceRoots: ["/application/src"] }],
+    },
+    {
+      code: "const cache = new Map(); const Seed = class { static install() { cache.set('boot', 1); } }; Seed.install();",
+      filename: "/application/src/class-expression-initializer.ts",
+      options: [{ sourceRoots: ["/application/src"] }],
+    },
+    {
+      code: "const cache = new Map(); const Seed = class Local { static seed() { cache.set('boot', 1); } static install() { Local.seed(); } }; Seed.install();",
+      filename: "/application/src/named-class-expression-initializer.ts",
+      options: [{ sourceRoots: ["/application/src"] }],
+    },
+    {
       code: "import { Layer } from 'effect'; const description = Layer.succeed({ register() {} });",
       filename: "/application/src/layer.ts",
       options: [{ sourceRoots: ["/application/src"] }],
@@ -188,6 +208,24 @@ tester.run("no-module-level-mutable-state", noModuleLevelMutableStateRule, {
       errors: [{ messageId: "moduleState" }],
     },
     {
+      code: "const table = new Map(); class Seed { static install() { table.set('later', 1); } } Seed.install(); export function process() { Seed.install(); }",
+      filename: "/application/src/class-application-call.ts",
+      options: [{ sourceRoots: ["/application/src"] }],
+      errors: [{ messageId: "moduleState" }],
+    },
+    {
+      code: "const table = new Map(); class Seed { static install() { table.set('later', 1); } } export const install = Seed.install; install();",
+      filename: "/application/src/class-method-escape.ts",
+      options: [{ sourceRoots: ["/application/src"] }],
+      errors: [{ messageId: "moduleState" }],
+    },
+    {
+      code: "const table = new Map(); class Seed { static async install() { table.set('later', 1); } } Seed.install();",
+      filename: "/application/src/async-class-initializer.ts",
+      options: [{ sourceRoots: ["/application/src"] }],
+      errors: [{ messageId: "moduleState" }],
+    },
+    {
       code: "const table = new Map(); function seed() { table.set('later', 1); } setTimeout(() => seed(), 0);",
       filename: "/application/src/deferred-call.ts",
       options: [{ sourceRoots: ["/application/src"] }],
@@ -203,6 +241,106 @@ tester.run("no-module-level-mutable-state", noModuleLevelMutableStateRule, {
       code: "const table = new Map(); function initialize() { table.set('later', 1); } export class C { field = initialize(); }",
       filename: "/application/src/instance-field-call.ts",
       options: [{ sourceRoots: ["/application/src"] }],
+      errors: [{ messageId: "moduleState" }],
+    },
+    {
+      code: "const table = new Map(); class Seed { static install() { table.set('later', 1); } } const escaped = Seed; escaped.install();",
+      filename: "/application/src/class-escape.ts",
+      options: [{ sourceRoots: ["/application/src"] }],
+      errors: [{ messageId: "moduleState" }],
+    },
+    {
+      code: "const table = new Map(); export class Seed { static install() { table.set('later', 1); } } Seed.install();",
+      filename: "/application/src/exported-class.ts",
+      options: [{ sourceRoots: ["/application/src"] }],
+      errors: [{ messageId: "moduleState" }],
+    },
+    {
+      code: "const table = new Map(); class Seed { static first() { table.set('later', 1); Seed.second(); } static second() { Seed.first(); } } Seed.first();",
+      filename: "/application/src/class-initialization-cycle.ts",
+      options: [{ sourceRoots: ["/application/src"] }],
+      errors: [{ messageId: "moduleState" }],
+    },
+    {
+      code: "const table = new Map(); const Seed = class { static install() { table.set('later', 1); } }; Seed.install(); export function process() { Seed.install(); }",
+      filename: "/application/src/class-expression-application-call.ts",
+      options: [{ sourceRoots: ["/application/src"] }],
+      errors: [{ messageId: "moduleState" }],
+    },
+    {
+      code: "const table = new Map(); const Seed = class { static async install() { table.set('later', 1); } }; Seed.install();",
+      filename: "/application/src/async-class-expression-initializer.ts",
+      options: [{ sourceRoots: ["/application/src"] }],
+      errors: [{ messageId: "moduleState" }],
+    },
+    {
+      code: "const table = new Map(); const Seed = class { static install() { table.set('later', 1); } }; export const install = Seed.install; install();",
+      filename: "/application/src/class-expression-method-escape.ts",
+      options: [{ sourceRoots: ["/application/src"] }],
+      errors: [{ messageId: "moduleState" }],
+    },
+    {
+      code: "const table = new Map(); export const Seed = class { static install() { table.set('later', 1); } }; Seed.install();",
+      filename: "/application/src/exported-class-expression.ts",
+      options: [{ sourceRoots: ["/application/src"] }],
+      errors: [{ messageId: "moduleState" }],
+    },
+    {
+      code: "const table = new Map(); let Seed = class { static install() { table.set('later', 1); } }; Seed.install();",
+      filename: "/application/src/reassigned-class-expression-binding.ts",
+      options: [{ sourceRoots: ["/application/src"] }],
+      errors: [{ messageId: "moduleState" }],
+    },
+    {
+      code: "const table = new Map(); const Seed = class Local { static first() { table.set('later', 1); Local.second(); } static second() { Local.first(); } }; Seed.first();",
+      filename: "/application/src/class-expression-initialization-cycle.ts",
+      options: [{ sourceRoots: ["/application/src"] }],
+      errors: [{ messageId: "moduleState" }],
+    },
+  ],
+});
+
+tester.run("no-module-level-mutable-state-var-and-patterns", noModuleLevelMutableStateRule, {
+  valid: [
+    {
+      code: 'export function advance() { var count = 0; count++; [count] = [1]; }',
+      filename: "/app/src/domain.ts",
+      options: [{ sourceRoots: ["/app/src"] }],
+    },
+    {
+      code: 'var count = 0; function initialize() { [count] = [1]; } initialize();',
+      filename: "/app/src/domain.ts",
+      options: [{ sourceRoots: ["/app/src"] }],
+    },
+    {
+      code: 'let count = 0; export function advance(count) { [count] = [1]; }',
+      filename: "/app/src/domain.ts",
+      options: [{ sourceRoots: ["/app/src"] }],
+    },
+  ],
+  invalid: [
+    {
+      code: 'var count = 0; export function advance() { count++; }',
+      filename: "/app/src/domain.ts",
+      options: [{ sourceRoots: ["/app/src"] }],
+      errors: [{ messageId: "moduleState" }],
+    },
+    {
+      code: 'let count = 0; export function advance() { [count] = [1]; }',
+      filename: "/app/src/domain.ts",
+      options: [{ sourceRoots: ["/app/src"] }],
+      errors: [{ messageId: "moduleState" }],
+    },
+    {
+      code: 'var count = 0; export function advance() { ({value: [count = 1]} = source); }',
+      filename: "/app/src/domain.ts",
+      options: [{ sourceRoots: ["/app/src"] }],
+      errors: [{ messageId: "moduleState" }],
+    },
+    {
+      code: 'let count = 0; export function advance() { [...count] = source; }',
+      filename: "/app/src/domain.ts",
+      options: [{ sourceRoots: ["/app/src"] }],
       errors: [{ messageId: "moduleState" }],
     },
   ],

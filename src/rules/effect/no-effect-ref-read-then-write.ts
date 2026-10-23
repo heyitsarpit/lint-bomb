@@ -2,9 +2,9 @@ import { defineRule } from "@oxlint/plugins";
 
 import { resolveVariable as resolveLexicalVariable } from "../../shared/scope.ts";
 
-import type { ESTree, SourceCode, Variable } from "@oxlint/plugins";
+import type { ESTree, Reference, Scope, SourceCode, Variable } from "@oxlint/plugins";
 
-import { isImportedFromEffect } from "../../shared/effect/effect-import.ts";
+import { importedEffectFunctionName } from "../../shared/effect/effect-import.ts";
 
 type RefOperation = { readonly method: "get" | "set"; readonly reference: ESTree.IdentifierReference };
 
@@ -34,30 +34,118 @@ function sameReference(
 	left: ESTree.IdentifierReference,
 	right: ESTree.IdentifierReference,
 ): boolean {
-	if (left.name !== right.name) return false;
-	const leftVariable = resolveVariable(sourceCode, left);
-	const rightVariable = resolveVariable(sourceCode, right);
-	if (leftVariable !== null || rightVariable !== null) return leftVariable === rightVariable;
-	return true;
+	const leftIdentity = referenceIdentity(sourceCode, left);
+	const rightIdentity = referenceIdentity(sourceCode, right);
+	if (leftIdentity !== null || rightIdentity !== null) {
+		if (leftIdentity === null || rightIdentity === null || leftIdentity.kind !== rightIdentity.kind) {
+			return false;
+		}
+		if (leftIdentity.kind === "unknown") return false;
+		if (leftIdentity.kind === "variable" && rightIdentity.kind === "variable") {
+			return leftIdentity.variable === rightIdentity.variable;
+		}
+		if (leftIdentity.kind === "write" && rightIdentity.kind === "write") {
+			return leftIdentity.reference === rightIdentity.reference;
+		}
+		return false;
+	}
+	return left.name === right.name;
 }
 
-function isImportedRefNamespace(sourceCode: SourceCode, expression: ESTree.Expression): boolean {
-	if (expression.type === "Identifier") {
-		return isImportedFromEffect(sourceCode, expression, new Set(["Ref"]));
+type ReferenceIdentity =
+	| { readonly kind: "variable"; readonly variable: Variable }
+	| { readonly kind: "write"; readonly reference: Reference }
+	| { readonly kind: "unknown" };
+
+function enclosingFunctionScope(scope: Scope | null): Scope | null {
+	while (scope !== null && scope.type !== "function") scope = scope.upper;
+	return scope;
+}
+
+function isAncestorFunction(ancestor: Scope | null, descendant: Scope | null): boolean {
+	if (ancestor === null) return true;
+	let scope = descendant;
+	while (scope !== null) {
+		if (scope === ancestor) return true;
+		scope = scope.upper;
 	}
-	if (expression.type !== "MemberExpression") return false;
-	const property = expression.computed
-		? expression.property.type === "Literal" && typeof expression.property.value === "string"
-			? expression.property.value
-			: null
-		: expression.property.type === "Identifier"
-			? expression.property.name
-			: null;
-	return (
-		expression.object.type === "Identifier" &&
-		property === "Ref" &&
-		isImportedFromEffect(sourceCode, expression.object, new Set(["Ref"]))
-	);
+	return false;
+}
+
+function isConditionallyExecuted(identifier: ESTree.Node): boolean {
+	let current: ESTree.Node = identifier;
+	while (current.parent !== null) {
+		const parent: ESTree.Node = current.parent;
+		if (
+			parent.type === "IfStatement" && (parent.consequent === current || parent.alternate === current) ||
+			parent.type === "ConditionalExpression" && (parent.consequent === current || parent.alternate === current) ||
+			parent.type === "LogicalExpression" && parent.right === current ||
+			parent.type === "SwitchCase" ||
+			parent.type === "ForStatement" || parent.type === "ForInStatement" || parent.type === "ForOfStatement" ||
+			parent.type === "WhileStatement" || parent.type === "DoWhileStatement" ||
+			parent.type === "TryStatement" || parent.type === "CatchClause"
+		) return true;
+		if (parent.type === "FunctionDeclaration" || parent.type === "FunctionExpression" || parent.type === "ArrowFunctionExpression") {
+			return false;
+		}
+		current = parent;
+	}
+	return false;
+}
+
+function writesBefore(
+	sourceCode: SourceCode,
+	variable: Variable,
+	identifier: ESTree.IdentifierReference,
+) {
+	const useFunction = enclosingFunctionScope(sourceCode.getScope(identifier));
+	let definite: Reference | null = null;
+	let uncertain = false;
+	const references = variable.references
+		.filter((reference) => reference.isWrite() && reference.identifier.start <= identifier.start)
+		.sort((left, right) => left.identifier.start - right.identifier.start);
+	for (const reference of references) {
+		const writeFunction = enclosingFunctionScope(reference.from);
+		if (!isAncestorFunction(writeFunction, useFunction)) continue;
+		if (isConditionallyExecuted(reference.identifier)) {
+			uncertain = true;
+		} else {
+			definite = reference;
+			uncertain = false;
+		}
+	}
+	return { definite, uncertain };
+}
+
+function assignedIdentifierValue(reference: Reference): ESTree.Expression | null {
+	const identifier = reference.identifier;
+	if (reference.init && identifier.parent?.type === "VariableDeclarator" && identifier.parent.id === identifier) {
+		return identifier.parent.init;
+	}
+	if (
+		!reference.init && identifier.parent?.type === "AssignmentExpression" &&
+		identifier.parent.left === identifier
+	) return identifier.parent.right;
+	return null;
+}
+
+function referenceIdentity(
+	sourceCode: SourceCode,
+	identifier: ESTree.IdentifierReference,
+	seen: ReadonlySet<Variable> = new Set(),
+): ReferenceIdentity | null {
+	const variable = resolveVariable(sourceCode, identifier);
+	if (variable === null) return null;
+	if (seen.has(variable)) return { kind: "variable", variable };
+	const writes = writesBefore(sourceCode, variable, identifier);
+	if (writes.uncertain) return { kind: "unknown" };
+	const write = writes.definite;
+	if (write === null) return { kind: "variable", variable };
+	const value = assignedIdentifierValue(write);
+	if (value === null) return { kind: "write", reference: write };
+	const initializer = unwrapExpression(value);
+	if (initializer.type !== "Identifier") return { kind: "write", reference: write };
+	return referenceIdentity(sourceCode, initializer, new Set([...seen, variable]));
 }
 
 function referenceIdentifier(argument: ESTree.Expression | ESTree.SpreadElement): ESTree.IdentifierReference | null {
@@ -67,24 +155,41 @@ function referenceIdentifier(argument: ESTree.Expression | ESTree.SpreadElement)
 }
 
 function refOperation(sourceCode: SourceCode, node: ESTree.CallExpression): RefOperation | null {
-	if (
-		node.callee.type !== "MemberExpression" ||
-		!isImportedRefNamespace(sourceCode, node.callee.object) ||
-		node.arguments.length === 0
-	) {
-		return null;
+	const argument = node.arguments[0];
+	if (argument === undefined) return null;
+	const callee = unwrapExpression(node.callee);
+	if (callee.type === "CallExpression" && callee.arguments.length === 1 && node.arguments.length === 1 &&
+		importedEffectFunctionName(sourceCode, callee.callee, new Set(["Ref"]), new Set(["set"])) === "set") {
+		const reference = referenceIdentifier(argument);
+		return reference === null ? null : { method: "set", reference };
 	}
-	const method = node.callee.computed
-		? node.callee.property.type === "Literal" && typeof node.callee.property.value === "string"
-			? node.callee.property.value
-			: null
-		: node.callee.property.type === "Identifier"
-			? node.callee.property.name
-			: null;
-	if (method === null) return null;
+	const method = importedEffectFunctionName(sourceCode, node.callee, new Set(["Ref"]), new Set(["get", "set"]));
 	if (method !== "get" && method !== "set") return null;
-	const reference = referenceIdentifier(node.arguments[0]);
+	if (node.arguments.length !== (method === "get" ? 1 : 2)) return null;
+	const reference = referenceIdentifier(argument);
 	return reference === null ? null : { method, reference };
+}
+
+function exclusiveBranches(left: ESTree.Node, right: ESTree.Node): boolean {
+	const branches = new Map<ESTree.Node, ESTree.Node>();
+	let current = left;
+	while (current.parent !== null) {
+		const parent = current.parent;
+		if ((parent.type === "IfStatement" || parent.type === "ConditionalExpression") &&
+			(parent.consequent === current || parent.alternate === current)) branches.set(parent, current);
+		current = parent;
+	}
+	current = right;
+	while (current.parent !== null) {
+		const parent = current.parent;
+		if ((parent.type === "IfStatement" || parent.type === "ConditionalExpression") &&
+			(parent.consequent === current || parent.alternate === current)) {
+			const leftBranch = branches.get(parent);
+			if (leftBranch !== undefined && leftBranch !== current) return true;
+		}
+		current = parent;
+	}
+	return false;
 }
 
 /** Prefer one atomic Ref transition over a stale read followed by a write. */
@@ -125,7 +230,8 @@ export const noEffectRefReadThenWriteRule = defineRule({
 				}
 				if (
 					state.reads.some((reference) =>
-						sameReference(context.sourceCode, reference, operation.reference),
+						!exclusiveBranches(reference, operation.reference) &&
+							sameReference(context.sourceCode, reference, operation.reference),
 					)
 				) {
 					context.report({ node, messageId: "readThenWrite" });

@@ -212,3 +212,64 @@ export function isImportedFromEffect(
 	const initializer = variableInitializer(variable);
 	return initializer !== null && isImportedFromEffect(sourceCode, initializer, allowedNames, new Set([...seen, variable]));
 }
+
+/** Resolve a known Effect function by its owning public module and exported name. */
+export function importedEffectFunctionName(
+	sourceCode: SourceCode,
+	expression: ESTree.Expression,
+	owners: ReadonlySet<string>,
+	functionNames: ReadonlySet<string>,
+	seen: ReadonlySet<Variable> = new Set(),
+): string | null {
+	const unwrapped = unwrapExpression(expression);
+	if (unwrapped.type === "MemberExpression") {
+		const name = memberName(unwrapped);
+		return name !== null && functionNames.has(name) &&
+			isEffectNamespaceReference(sourceCode, unwrapped.object, owners)
+			? name
+			: null;
+	}
+	if (unwrapped.type !== "Identifier") return null;
+	if (typeof sourceCode.getScope !== "function") {
+		for (const statement of sourceCode.ast.body) {
+			if (statement.type !== "ImportDeclaration") continue;
+			for (const specifier of statement.specifiers) {
+				if (specifier.type !== "ImportSpecifier" || specifier.local.name !== unwrapped.name) continue;
+				const imported = importedName(specifier);
+				if (functionNames.has(imported) && owners.has(effectModuleNamespace(statement.source.value) ?? "")) {
+					return imported;
+				}
+			}
+		}
+		return null;
+	}
+	const variable = resolveVariable(sourceCode, unwrapped);
+	if (variable === null || seen.has(variable)) return null;
+	const nextSeen = new Set([...seen, variable]);
+	for (const definition of variable.defs) {
+		if (definition.type === "ImportBinding" && definition.parent?.type === "ImportDeclaration" &&
+			definition.node.type === "ImportSpecifier") {
+			const imported = importedName(definition.node);
+			if (functionNames.has(imported) && owners.has(effectModuleNamespace(definition.parent.source.value) ?? "")) {
+				return imported;
+			}
+		}
+		if (definition.type !== "Variable" || definition.node.type !== "VariableDeclarator" ||
+			definition.parent?.type !== "VariableDeclaration" || definition.parent.kind !== "const") continue;
+		const declarator = definition.node;
+		if (declarator.id.type === "ObjectPattern") {
+			for (const property of declarator.id.properties) {
+				if (property.type !== "Property" || property.value.type !== "Identifier" ||
+					property.value.name !== unwrapped.name) continue;
+				const key = property.computed
+					? property.key.type === "Literal" && typeof property.key.value === "string" ? property.key.value : null
+					: property.key.type === "Identifier" ? property.key.name : null;
+				if (key !== null && functionNames.has(key) && declarator.init !== null &&
+					isEffectNamespaceReference(sourceCode, declarator.init, owners)) return key;
+			}
+		}
+	}
+	const initializer = variableInitializer(variable);
+	return initializer === null ? null :
+		importedEffectFunctionName(sourceCode, initializer, owners, functionNames, nextSeen);
+}

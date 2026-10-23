@@ -85,7 +85,7 @@ export const noObjectIterationResultCastRule = defineRule({
 		docs: { description: "Disallow direct casts of Object.entries/values results into domain collections." },
 		messages: {
 			iterationCast:
-				"This collection assertion recreates element types after iteration. Use Record.toEntries or Record.values from effect when their inferred types preserve the required relationships, or preserve those relationships in the collection's declared contract. Decode genuinely external elements with Schema at admission; do not revalidate trusted values merely to remove a cast.",
+				"This rule flags a direct cast on Object.entries/values; it does not compare inferred and asserted element types. If the required relationships are missing from inference, use Record.toEntries or Record.values from effect when their inferred types preserve them, or preserve those relationships in the collection's declared contract. Decode genuinely external elements with Schema at admission; do not revalidate trusted values merely to remove a cast.",
 		},
 	},
 	createOnce(context) {

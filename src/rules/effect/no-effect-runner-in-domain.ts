@@ -2,7 +2,7 @@ import { defineRule } from "@oxlint/plugins";
 
 import type { ESTree, Scope, SourceCode, Variable } from "@oxlint/plugins";
 
-import { isImportedFromEffect } from "../../shared/effect/effect-import.ts";
+import { importedEffectFunctionName, isImportedFromEffect } from "../../shared/effect/effect-import.ts";
 import { isInsideEffectWorkflow } from "../../shared/effect/effect-workflow.ts";
 import { boundaryOptionsSchema, isEffectHostBoundaryFile } from "../../shared/file-scope.ts";
 import type { BoundaryOptions } from "../../shared/file-scope.ts";
@@ -208,6 +208,7 @@ function isRunnerReference(
 		return isRunnerReference(sourceCode, unwrapped.callee, seen);
 	}
 	if (unwrapped.type !== "Identifier") return false;
+	if (importedEffectFunctionName(sourceCode, unwrapped, runnerOwners, runnerNames) !== null) return true;
 	if (isImportedFromEffect(sourceCode, unwrapped, runnerNames)) return true;
 	const variable = resolveVariable(sourceCode, unwrapped);
 	if (variable === null || seen.has(variable)) return false;

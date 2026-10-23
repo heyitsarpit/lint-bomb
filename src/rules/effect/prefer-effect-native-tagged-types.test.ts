@@ -5,6 +5,8 @@ const tester = createRuleTester("prefer-effect-native-tagged-types");
 
 tester.run("prefer-effect-native-tagged-types", preferEffectNativeTaggedTypesRule, {
 	valid: [
+		'declare const _tag: unique symbol; type State = { [_tag]: "pending" } | { [_tag]: "active" } | { [_tag]: "closed" };',
+
 		"type Outcome<Value, Failure> = Result.Result<Value, Failure>;",
 		"type State = Data.TaggedEnum<{ Pending: {}; Active: {}; Tombstoned: {} }>;",
 		'type DomainChoice = { _tag: "left"; value: string } | { _tag: "right"; value: string };',
@@ -86,6 +88,11 @@ tester.run("prefer-effect-native-tagged-types", preferEffectNativeTaggedTypesRul
 		},
 	],
 	invalid: [
+		{
+			code: 'type State = { ["_tag"]: "pending" } | { ["_tag"]: "active" } | { ["_tag"]: "closed" };',
+			errors: [{ messageId: "taggedEnum" }],
+		},
+
 		{
 			code: 'type Outcome<Value> = { _tag: "observation"; value: Value } | { _tag: "defect"; error: Error };',
 			errors: [{ messageId: "result" }],
