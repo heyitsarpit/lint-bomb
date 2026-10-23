@@ -5,7 +5,7 @@ import type { ESTree, SourceCode } from "@oxlint/plugins";
 import { resolveVariable } from "../../shared/scope.ts";
 import { isImportedFromEffect } from "../../shared/effect/effect-import.ts";
 import { memberName, unwrapExpression } from "../../shared/effect/effect-call.ts";
-import { isEffectWorkflowCallee } from "../../shared/effect/effect-workflow.ts";
+import { isLazyEffectWorkflowCallee } from "../../shared/effect/effect-workflow.ts";
 import { isTestFile } from "../../shared/file-scope.ts";
 
 type FunctionNode = ESTree.Function | ESTree.ArrowFunctionExpression;
@@ -41,7 +41,7 @@ function isExecutedCallback(sourceCode: SourceCode, fn: FunctionNode): boolean {
     !parent.arguments.some((argument) => argument === current)
   )
     return false;
-  if (isEffectWorkflowCallee(sourceCode, parent.callee)) return true;
+  if (isLazyEffectWorkflowCallee(sourceCode, parent.callee)) return true;
   const callee = unwrapExpression(parent.callee);
   return (
     callee.type === "MemberExpression" &&

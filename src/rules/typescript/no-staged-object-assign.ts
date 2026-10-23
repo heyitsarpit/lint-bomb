@@ -67,7 +67,7 @@ export const noStagedObjectAssignRule = defineRule({
 		},
 		messages: {
 			stagedObjectAssign:
-				"Do not stage object construction through repeated Object.assign calls. Compute derived values first and return one object literal.",
+				"Compute derived values first and construct one complete object literal when behavior is equivalent. Preserve property overwrite precedence, source evaluation, getter/setter behavior, and any observable intermediate identity.",
 		},
 	},
 	createOnce(context) {

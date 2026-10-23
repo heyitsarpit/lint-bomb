@@ -62,7 +62,6 @@ import { noManualTagComparisonRule } from "./rules/effect/no-manual-tag-comparis
 import { noNumericDurationRule } from "./rules/effect/no-numeric-duration.ts";
 import { noObjectIterationResultCastRule } from "./rules/effect/no-object-iteration-result-cast.ts";
 import { preferEffectNativeTaggedTypesRule } from "./rules/effect/prefer-effect-native-tagged-types.ts";
-import { noPublicRuntimeInfrastructureRule } from "./rules/effect/no-public-runtime-infrastructure.ts";
 import { noServiceShapeParameterExtractionRule } from "./rules/effect/no-service-shape-parameter-extraction.ts";
 import { noModuleLevelMutableStateRule } from "./rules/effect/no-module-level-mutable-state.ts";
 import { noStatefulEffectConstructionRule } from "./rules/effect/no-stateful-effect-construction.ts";
@@ -91,7 +90,6 @@ const lintBombPlugin = eslintCompatPlugin({
 		"no-eager-stateful-effect-succeed": noEagerStatefulEffectSucceedRule,
 		"no-constant-effect-flatmap": noConstantEffectFlatMapRule,
 		"no-empty-context-make-unsafe": noEmptyContextMakeUnsafeRule,
-		"no-public-runtime-infrastructure": noPublicRuntimeInfrastructureRule,
 		"no-object-iteration-result-cast": noObjectIterationResultCastRule,
 		"prefer-effect-native-tagged-types": preferEffectNativeTaggedTypesRule,
 		"no-effect-ref-read-then-write": noEffectRefReadThenWriteRule,

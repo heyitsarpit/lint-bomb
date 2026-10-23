@@ -79,7 +79,7 @@ export const noServiceShapeParameterExtractionRule = defineRule({
 		},
 		messages: {
 			serviceShape:
-				'Do not derive the service contract through Parameters<(typeof Service)["of"]>[0]. Declare the service type explicitly.',
+				"Declare the capability contract directly in Context.Service<Self, Contract> and let its Layer satisfy it. Do not recover the public contract through Parameters<(typeof Service)[\"of\"]>[0]; infer construction dependencies from the implementation.",
 		},
 	},
 	createOnce(context) {

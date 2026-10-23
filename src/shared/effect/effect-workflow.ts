@@ -74,3 +74,17 @@ export function isInsideEffectWorkflow(sourceCode: SourceCode, node: ESTree.Node
 	}
 	return false;
 }
+
+/** The eager generator variant must not be treated as execution-deferred construction. */
+export function isLazyEffectWorkflowCallee(
+  sourceCode: SourceCode,
+  callee: ESTree.Expression,
+): boolean {
+  const value = unwrapExpression(callee);
+  if (value.type === "CallExpression") return isLazyEffectWorkflowCallee(sourceCode, value.callee);
+  return (
+    value.type === "MemberExpression" &&
+    memberName(value) !== "fnUntracedEager" &&
+    isEffectWorkflowCallee(sourceCode, value)
+  );
+}

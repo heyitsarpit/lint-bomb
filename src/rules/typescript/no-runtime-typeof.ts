@@ -23,17 +23,17 @@ function isInsideTypeGuard(node: ESTree.Node): boolean {
 	return false;
 }
 
-/** Disallow runtime typeof checks that narrow unparsed values instead of decoding them. */
+/** Disallow runtime typeof expressions; inspect type evidence before choosing a replacement. */
 export const noRuntimeTypeofRule = defineRule({
 	meta: {
 		type: "problem",
 		docs: {
 			description:
-				"Disallow runtime typeof checks; external values must be decoded into meaningful types at their I/O boundary.",
+				"Disallow runtime typeof expressions; remove redundant checks, establish missing admission facts upstream, or use appropriate local guards.",
 		},
 		messages: {
 			runtimeTypeof:
-				"A `typeof` check narrows a representation without establishing its contract. Parse input at its I/O boundary, then branch on the domain value.",
+				"Runtime typeof is disallowed. Inspect declared/inferred value, property and return types, control-flow narrowing, and provenance first; remove checks whose facts are already established. If facts are missing, establish them with Schema at admission and strengthen the downstream protocol. Use Predicate.isString/isNumber/hasProperty only for genuine local narrowing, or the declared tagged model, Option or Result guards/matchers for their own variants.",
 		},
 		schema: [
 			{

@@ -14,7 +14,7 @@ export const noRawTryCatchRule = defineRule({
 		},
 		messages: {
 			rawTryCatch:
-				"Raw try/catch is forbidden in library code. Use Result or an Effect boundary.",
+				"Raw try/catch is forbidden here. Use Schema parsers for admission and Result for pure expected rejection. Adapt synchronous foreign exceptions with Effect.try({ try, catch }) and foreign Promise rejections with Effect.tryPromise({ try, catch }). Compose existing Effects directly; use Effect.mapError for error translation and Effect.catchTag/catchTags for selective recovery. Effect.try does not execute a returned Effect or lift its A/E/R channels into the outer Effect.",
 		},
 	},
 	createOnce(context) {

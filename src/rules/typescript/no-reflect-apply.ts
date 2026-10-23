@@ -12,7 +12,7 @@ export const noReflectApplyRule = defineRule({
     },
     messages: {
       reflectApply:
-        "Replace `Reflect.apply` with a typed function call. Model dynamic dispatch behind a named interface.",
+        "Replace Reflect.apply with a call through a typed function contract, preserving argument and result relationships. Preserve receiver binding: a bare callback call is not equivalent when the original receiver matters. Keep unavoidable dynamic invocation in an explicit adapter with a declared dispatch contract.",
     },
   },
   createOnce(context) {

@@ -1,8 +1,8 @@
 # Proposed lint rules
 
-**Retained work: three accepted changes, one proposed change, and one needing a decision.**
+**Retained work: four accepted changes and one proposed change.**
 **Five source recommendations feed these prescriptions; the other 166 are [REJECTED] as additional lint work.**
-The three accepted changes are implemented and tested. The proposed and held changes remain unimplemented.
+The four accepted changes are implemented and tested. Discarded-Effect detection remains unimplemented.
 Configuration and shipped rule names are documented in [README.md](../README.md#admission-application-state-and-trusted-models).
 
 Start with the prescription. Add a detector only when its evidence justifies that prescription.
@@ -21,13 +21,13 @@ The older [lint extraction](skill-lint-rules.md) is historical; this file supers
 | Core prescription                                            | Selected changes                                                                   | Status                                      |
 | ------------------------------------------------------------ | ---------------------------------------------------------------------------------- | ------------------------------------------- |
 | Schema owns untrusted admission.                             | SR008/SR010: implemented admission policy in `no-unknown`.                         | [ACCEPTED]                                  |
-| Effect describes work that must run.                         | SR040: shared eager-mutation recognition. Add a bounded discarded-Effect detector. | Timing [NEEDS DECISION]; discard [PROPOSED] |
+| Effect describes work that must run.                         | SR040: shared eager-mutation recognition. Add a bounded discarded-Effect detector. | Timing [ACCEPTED]; discard [PROPOSED] |
 | An owning Service Layer allocates mutable application state. | SR095: implemented `no-module-level-mutable-state`.                                | [ACCEPTED]                                  |
 | Declared tagged models own trusted closed variants.          | SR025: implemented configured two-state tagged-model extension.                    | [ACCEPTED]                                  |
 
 Each detector below has a target, correction, message, implementation boundary and acceptance cases.
-The discarded-Effect detector remains [PROPOSED]. Captured-mutation expansion is [NEEDS DECISION].
-Do not implement either without its remaining decision; existing rule behavior is unchanged.
+The discarded-Effect detector remains [PROPOSED]; it needs a separate implementation decision.
+The captured-collection extension is implemented in the existing construction warning.
 Messages state the observed violation and prescribe the relevant primitive.
 They must not claim schema completeness, lifecycle correctness or atomicity from syntax alone.
 Examples target installed Effect 4.0.5.
@@ -105,11 +105,10 @@ No automatic rewrite: decoder error channels and caller contracts require a deli
 
 ### Effect describes work that must run
 
-#### Defer captured mutation [NEEDS DECISION]
+#### Defer captured mutation [ACCEPTED]
 
-The user questioned this prescription. The extension is on hold.
-Captured mutation may be intentional eager work; syntax cannot choose its timing contract.
-The detector and examples below are retained for that decision, not authorized implementation.
+Implemented as a warning in `no-stateful-effect-construction`. Captured mutation may be intentional
+eager work; syntax cannot choose its timing contract. No automatic fix is provided.
 
 Source: [SR040](skill-rules.md#sr040--distinguish-eager-values-execution-time-actions-and-lazy-construction-proposed). SR090's captured-mutation subset reuses this family; its broader law adds no rule.
 
@@ -148,53 +147,32 @@ const makeRegistry = () => {
 
 **Message**
 
-This captured collection is mutated while constructing the Effect. Defer the mutation with
-Effect.sync.
-Use Effect.suspend when execution must select or construct another Effect; keep local builders
-local.
+Review this captured-state write during Effect construction. For execution-time mutation, use the owner's Effect-native operation, Effect.sync for a synchronous operation, or an executed Effect.gen/Effect.fn generator. Use Effect.suspend for an Effect-producing factory. Keep fresh local builders plain and do not wrap already-lazy constructors such as Deferred.make or Scope.make. Mutable initial values must be allocated in the intended execution or Layer lifetime.
 
 **Detector and implementation**
 
-1. Establish an Effect-returning function from an explicit resolved Effect type or an audited table
-   of Effect-returning API symbols and call shapes, shared with the discard detector.
-   Replace the current blanket namespace-call inference; `Effect.isEffect` and `Effect.runSync`
-   must not establish an Effect return. Include one-argument `Effect.succeed(value)` as return evidence
-   and recognize constants such as `Effect.void` separately, regardless of discard-diagnostic coverage.
-2. Resolve a mutator receiver to a captured binding with a directly evidenced native collection
-   initializer.
-   Support unshadowed `new Map`, `new Set`, array literals and documented stable local aliases.
-3. Match Map `set/delete/clear`, Set `add/delete/clear`, and native array mutators.
-   Array mutators include `push/pop/shift/unshift/splice/sort/reverse/fill/copyWithin`.
-4. Track actual evaluation positions. Arguments to `Effect.succeed` are eager.
-   Supported callbacks of `Effect.sync`, `Effect.suspend` and generator bodies run during execution.
-   Do not classify every callback passed to an Effect namespace function as deferred.
-5. Share recognition between `no-stateful-effect-construction` and
-   `no-eager-stateful-effect-succeed`.
-   Give each occurrence one timing diagnostic; retain separate lifetime diagnostics when
-   independently justified.
+- Find syntactically Effect-returning functions and captured assignments/updates.
+- Extend to direct mutator calls on stable captured bindings initialized with an unshadowed native
+  Map, Set, Array, or array literal. Match native mutators, including computed literal method names.
+- Allow fresh same-function builders and recognized execution callbacks. Do not infer mutation
+  from an unsafe-sounding method name. Deferred.make and Scope.make are already lazy constructors.
+- Share lazy-workflow recognition with `no-eager-stateful-effect-succeed`; fnUntracedEager is not
+  exempted as lazy. Succeed-argument assignments/increments are left to the paired rule; native mutator calls stay
+  in this rule, avoiding duplicate reports.
 
-The current plugin exposes AST and lexical scopes, not a TypeScript checker.
-Require native receiver evidence; a method named `set` or an annotation alone does not establish
-mutation.
-Unknown helpers, imported receivers, mutable aliases and custom wrappers remain outside this first
-slice.
-Check execution position before skipping nested functions; an immediately invoked callback executes
-eagerly.
-Allow private construction-local builders and explicit exceptions for intentional eager
-reservations.
-No automatic rewrite: deferral can change return values, exception timing and admission ordering.
+**Coverage and limits**
 
-**Required acceptance cases**
+The plugin has AST and lexical scopes, not a TypeScript checker. Effect-return inference uses explicit annotations and selected constructor/constant syntax,
+not blanket Effect namespace membership. Other call shapes may need an explicit return annotation. Aliases, imported receivers,
+reassigned bindings, opaque factories, helper bodies and arbitrary side effects are outside the
+promised coverage. The warning requests review of timing; deferral can change return values,
+exception timing and admission ordering.
 
-- Report captured native mutators before an Effect return and inside eager `Effect.succeed`
-  arguments. Include mutations before `return Effect.succeed(value)` as an explicit fixture.
-- Allow execution-deferred mutation, local builders, immutable/persistent `.set` operations and
-  shadowed constructors.
-- Cover aliases, nested closures, immediately invoked functions and computed literal method names.
-- Check unsupported callbacks do not silently gain a deferred classification; prevent duplicate
-  timing diagnostics.
-- Prove construction/discard leaves state unchanged, while execution performs the mutation.
-  Also verify repeated execution and preserved return/error behavior.
+**Regression coverage**
+
+Fixtures cover captured Map/Set/array mutation, computed methods, nested closures, lazy constructors,
+shadowed constructors, local builders, reassigned bindings and deferred callbacks. The paired rule
+covers eager succeed arguments, including inside fnUntracedEager.
 
 #### Consume known lazy Effects [PROPOSED]
 

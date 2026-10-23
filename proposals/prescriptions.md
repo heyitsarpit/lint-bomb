@@ -495,24 +495,6 @@ preserve inferred types and avoid redundant decoding.
 before asserting” overgeneralizes; qualify to untrusted/unadmitted input and prefer deriving types
 over asserting.
 
-#### `no-public-runtime-infrastructure`
-
-[Detector](../src/rules/effect/no-public-runtime-infrastructure.ts)
-[Fixtures](../src/rules/effect/no-public-runtime-infrastructure.test.ts)
-
-**Detect:** Advisory scan of configured public-route declarations. Finds imported Effect `PubSub`,
-`Queue`, `Scope`, `Stream` in exported type trees, or Effect type on selected infrastructure-named
-properties; descends into common type nodes but does not follow aliases/reexports/indexed types.
-`Effect` itself is not categorically forbidden.
-
-**Prescribe:** Keep coordinator handles private when consumers need only domain operations/outcomes.
-Keep a stream/queue public when it is intentionally the consumer-owned protocol and the public
-lifetime/consumption policy is clear.
-
-**Message / limit:** **Change recommended:** current command/observation/drain/shutdown prescription
-is too specific as universal advice; describe domain operations/outcomes and the
-intentional-public-protocol exception.
-
 #### `no-service-shape-parameter-extraction`
 
 [Detector](../src/rules/effect/no-service-shape-parameter-extraction.ts)
@@ -534,11 +516,14 @@ type-level reflection.
 [Detector](../src/rules/effect/no-stateful-effect-construction.ts)
 [Fixtures](../src/rules/effect/no-stateful-effect-construction.test.ts)
 
-**Detect:** Advisory on a function syntactically returning Effect when captured variables are
-assigned/updated or recognized unsafe state constructors are used during Effect construction. Tracks
-lexical captures and selected `Deferred.make`/`Scope.make`/unsafe calls; exempts recognized lazy
-Effect callbacks and `Effect.succeed` (paired rule covers that). It does not detect arbitrary
-external side effects.
+**Detect:** Advisory on captured assignments/updates and direct captured native Map/Set/array
+mutation in syntactically Effect-returning functions. Requires a stable binding with a directly
+recognized native initializer; excludes collection aliases, imported receivers and opaque factories.
+Exempts fresh local builders and recognized deferred callbacks, but not fnUntracedEager.
+Effect.succeed argument assignments/increments belong to the paired warning; native mutator
+calls stay here. Return inference uses explicit annotations and selected constructors/constants. Deferred.make and Scope.make are
+already lazy; unsafe-sounding names alone do not establish mutation. No type-checker or general
+side-effect analysis is performed.
 
 **Prescribe:** Put state claims/transitions in the executing Effect and use the state owner’s native
 operation. `Effect.sync` is for synchronous work not expected to throw.
@@ -890,13 +875,15 @@ exclusion. Tests verify exact method signature and .d.ts skip.
 **Detect:** Any try with catch outside test/support paths; try/finally without catch passes. Applies
 to host and adapter code too.
 
-**Prescribe:** At a foreign synchronous throw boundary use Effect.try; for Promise rejection use
-Effect.tryPromise, mapping known failures to tagged errors. For a pure recoverable parse boundary
-Result.try is available. Keep nonthrowing calculations plain.
+**Prescribe:** Use Schema parsers for admission and Result for pure expected rejection.
+Adapt synchronous foreign exceptions with Effect.try({ try, catch }) and foreign Promise rejections
+with Effect.tryPromise({ try, catch }). Compose existing Effects directly; use mapError for error
+translation and catchTag/catchTags for selective recovery. Keep nonthrowing calculations plain.
 
-**Message / limit:** Stronger than “library code.” If intended, say catches must be centralized at
-adapter boundary and retain complete Cause when Effect owns it. Do not wrap all code in Effect.
-Tests confirm host/public modules report.
+**Message / limit:** Effect.try creates Effect<A, E, never>; it does not execute a returned Effect
+or lift its channels. Do not run existing Effects inside constructors to catch their failures.
+Preserve required fallbacks and complete Cause when the boundary owns it. The rule still rejects
+native catches in host/adapter code and exempts test/support paths; try/finally alone is allowed.
 
 #### `no-swallowed-cleanup-error`
 
@@ -1805,12 +1792,12 @@ lifecycle law.
 
 **SL13**
 
-Historical route: REUSE plus two selected unimplemented follow-ups: SR004, SR040, SR079–080, SR090,
+Historical route: REUSE plus two selected implemented extensions: SR004, SR040, SR079–080, SR090,
 SR094–096, SR168–170
 
-Prescribe: Existing atomic-state/lazy-construction checks stay narrow. Follow-up A extends
+Prescribe: Existing atomic-state/lazy-construction checks stay narrow. Extension A adds
 no-stateful-effect-construction to captured built-in collection mutation during Effect construction.
-Follow-up B requires mutable application state be allocated under a service Layer.
+Extension B requires mutable application state be allocated under a service Layer.
 
 Evidence / limit: Captured mutation check needs bounded capture/dataflow and built-in method
 allowlist. Service-owned state needs config/path and owner semantics; calls through helpers can
@@ -3479,7 +3466,7 @@ Related route: Guidance
 
 #### SL13 selected follow-ups
 
-**Captured collection mutation:** extend only the existing construction-time policy.
+**Captured collection mutation:** implemented within the existing construction-time policy.
 Recognize mutation of captured built-in Map/Set/array values before Effect execution.
 Prescribe deferring that mutation with the correct execution constructor or owner operation.
 Do not flag mutation of a fresh, unescaped local builder merely because it uses a collection.
@@ -3488,7 +3475,7 @@ Do not flag mutation of a fresh, unescaped local builder merely because it uses 
 construction.
 Prescribe an existing cohesive service's operations before adding a new service.
 Static lookup tables and short-lived local builders remain valid.
-Both follow-ups require implementation fixtures; neither is a shipped general ownership guarantee.
+Both extensions have implementation fixtures; neither establishes a general ownership guarantee.
 
 ### Quality-guidance crosswalk
 

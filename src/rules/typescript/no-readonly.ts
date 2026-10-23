@@ -21,7 +21,7 @@ export const noReadonlyRule = defineRule({
 		},
 		messages: {
 			readonly:
-				"Review this readonly shape against its public contract and owner boundary; it may be required for the observable type.",
+				"Review whether this readonly declaration is required by the observable contract. Keep ordinary internal trusted records plain and retain required public readonly guarantees. Protect retained facts through ownership and detached publication where needed; readonly syntax alone does not provide runtime isolation. Do not introduce Data merely to replace readonly spelling.",
 		},
 	},
 	createOnce(context) {

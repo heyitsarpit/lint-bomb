@@ -14,7 +14,7 @@ export const noThrowInEffectGenRule = defineRule({
 		},
 		messages: {
 			throw:
-				"Native throw bypasses the workflow's typed E channel. Yield Effect.fail for an expected failure or Effect.die for a violated invariant so callers can compose recovery, interruption, and cleanup.",
+				"Yield Effect.fail with a tagged error for expected failure, or Effect.die for an invariant defect. Native throw bypasses the typed E channel, but does not inherently bypass Effect finalizers. Compose the Effect without starting a nested runtime.",
 		},
 	},
 	createOnce(context) {

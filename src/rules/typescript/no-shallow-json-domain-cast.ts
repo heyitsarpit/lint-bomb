@@ -41,7 +41,7 @@ export const noShallowJsonDomainCastRule = defineRule({
 		},
 		messages: {
 			jsonParse:
-				"This JSON.parse value crosses the boundary without complete decoding. Use Schema or a named security decoder before returning a domain type.",
+				"This JSON.parse path does not establish an admitted domain value. Define a Schema.fromJsonString codec and reuse Schema.decodeEffect or Schema.decodeResult at the JSON boundary. Reuse a schema-aware adapter when it already owns decoding.",
 		},
 	},
 	createOnce(context) {

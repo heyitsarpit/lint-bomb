@@ -12,7 +12,7 @@ export const noReflectGetRule = defineRule({
     },
     messages: {
       reflectGet:
-        "Replace `Reflect.get` with typed property access. Parse dynamic input into a named domain type before reading it.",
+        "Use typed property access that preserves the key/value relationship. Decode external unknown input with Schema at admission and carry that type downstream. If Reflect.get uses an explicit receiver, preserve its getter semantics when redesigning the access.",
     },
   },
   createOnce(context) {

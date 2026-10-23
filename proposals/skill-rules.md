@@ -1206,7 +1206,7 @@ caller-selected argument.
 narrow existential owners rather than exposing the complete runtime.
 
 **Existing coverage:** Partial. Custom: `no-known-value-widening`, `no-widen-then-assert`,
-`no-escape-hatch-assertion`, `no-public-runtime-infrastructure`. Native candidates:
+`no-escape-hatch-assertion`. Native candidates:
 `typescript/no-unnecessary-type-parameters`, `typescript/no-unsafe-type-assertion`,
 `typescript/no-unsafe-argument`. Related catalog: P07, P13.
 
@@ -2539,10 +2539,10 @@ Accept Duration.Input and normalize once; expose retry count plus domain backoff
 
 **Effect prescription:** Duration.Input; Config.duration; Schedule (version-sensitive)
 
-**Existing coverage:** Partial. Custom: `no-public-runtime-infrastructure`, `no-god-service-shape`.
+**Existing coverage:** Partial. Custom: `no-god-service-shape`.
 
-**Oxc / decision-model boundary:** Selected exported raw handles/service member counts are
-recognized; sufficient least authority and useful normalized policies remain API decisions.
+**Oxc / decision-model boundary:** Service member counts are recognized; exported handles,
+least authority, and useful normalized policies remain API decisions.
 
 **Skill evidence:** [F092:23–45](#f092); [F092:228–242](#f092).
 
@@ -2649,7 +2649,7 @@ wiring?
 **Effect prescription:** Use Context.Service and Effect.service; use Effect.serviceOption for
 optional host capabilities and Context.Reference for a cached overridable default.
 
-**Existing coverage:** Partial. Custom: `no-unknown`, `no-public-runtime-infrastructure`. Related
+**Existing coverage:** Partial. Custom: `no-unknown`. Related
 catalog: P07.
 
 **Oxc / decision-model boundary:** Unknown/runtime-handle syntax does not establish honest
@@ -3226,10 +3226,9 @@ standalone process may use its platform entrypoint instead of ManagedRuntime.
 dispose/disposeEffect at teardown; NodeRuntime.runMain or Layer.launch for matching process
 ownership.
 
-**Existing coverage:** Partial. Custom: `no-effect-runner-in-domain`,
-`no-public-runtime-infrastructure`. Related catalog: P17.
+**Existing coverage:** Partial. Custom: `no-effect-runner-in-domain`. Related catalog: P17.
 
-**Oxc / decision-model boundary:** Existing runner/public-infrastructure rules cover placement.
+**Oxc / decision-model boundary:** The runner rule covers selected execution placement.
 Construction counts, reuse, late calls, and disposal completion require host integration tests.
 
 **Upstream refinement (UO07):** ManagedRuntime also needs a reachable disposer when its host API
@@ -4975,10 +4974,10 @@ in types/options?
 **Effect prescription:** Private Queue/Scope/Cache/ManagedRuntime; public typed Effect operations,
 Stream observations, or acquireUseRelease-backed bracketed use.
 
-**Existing coverage:** Partial. Custom: `no-public-runtime-infrastructure`, `no-god-service-shape`.
+**Existing coverage:** Partial. Custom: `no-god-service-shape`.
 
-**Oxc / decision-model boundary:** Existing public-infrastructure/export checks cover named escape
-routes. Least authority and complete lifecycle encapsulation need API-use and owner tests.
+**Oxc / decision-model boundary:** Service member counts are review signals, not detection of leaked
+coordination handles. Least authority and complete lifecycle encapsulation need API-use and owner tests.
 
 **Skill evidence:** [F092:3–10](#f092); [F092:260–296](#f092); [F092:324–350](#f092); [F092:381–401](#f092); [F100:11–22](#f100); [F100:160–171](#f100).
 
@@ -5046,11 +5045,10 @@ use cases and legitimate extension?
 **Effect prescription:** No Effect prescription follows from this principle; select Effect only when
 it provides the required guarantee.
 
-**Existing coverage:** Partial. Custom: `no-public-runtime-infrastructure`,
-`no-public-entrypoint-export-drift`.
+**Existing coverage:** Partial. Custom: `no-public-entrypoint-export-drift`.
 
-**Oxc / decision-model boundary:** Public export/runtime infrastructure syntactic checks do not
-establish minimal sufficient capabilities.
+**Oxc / decision-model boundary:** Public export syntax checks do not establish minimal sufficient
+capabilities.
 
 **Skill evidence:** [F099:47–50](#f099); [F099:57–59](#f099); [F099:81–83](#f099).
 

@@ -1,9 +1,9 @@
 # lint-bomb
 
-An opt-in Oxlint plugin with 72 rules for TypeScript, Effect, and Flow State.
+An opt-in Oxlint plugin with 71 rules for TypeScript, Effect, and Flow State.
 Enable individual rules with the `lint-bomb/` prefix. No rule group is enabled automatically.
-The example configuration selects `warn` for `no-eager-stateful-effect-succeed`; consumers choose
-their own severity. Strict commands using `--deny-warnings` still reject warnings.
+The example configuration selects `warn` for `no-eager-stateful-effect-succeed` and
+`no-stateful-effect-construction`; consumers choose their own severity. Strict commands using `--deny-warnings` still reject warnings.
 
 See [the draft style guide](STYLE.md) for the code style informing future rule prescriptions.
 The [examples](examples/) share formatting, linting, and tests configured in [vite.config.ts](vite.config.ts).
@@ -288,9 +288,8 @@ All names below use the `lint-bomb/` prefix.
 | [`no-module-level-mutable-state`](src/rules/effect/no-module-level-mutable-state.ts)                 | Allocate mutable application state inside its owning Service Layer; report evidenced module writes in configured source.                               | `sourceRoots`, `applicationFiles`, `allowedFiles`, `allowedDirectories`             |
 | [`no-numeric-duration`](src/rules/effect/no-numeric-duration.ts)                                     | Disallow bare numeric duration arguments in Effect and Schedule APIs.                                                                                  | None                                                                                |
 | [`no-object-iteration-result-cast`](src/rules/effect/no-object-iteration-result-cast.ts)             | Disallow direct casts of Object.entries/values results into domain collections.                                                                        | None                                                                                |
-| [`no-public-runtime-infrastructure`](src/rules/effect/no-public-runtime-infrastructure.ts)           | Review exported runtime infrastructure handles in configured public-route files.                                                                       | `allowedFiles`, `allowedPathFragments`, `propertyNames`, `sourceRoots`, `typeNames` |
 | [`no-service-shape-parameter-extraction`](src/rules/effect/no-service-shape-parameter-extraction.ts) | Disallow deriving an Effect service contract through Parameters<(typeof Service)["of"]>[0].                                                            | None                                                                                |
-| [`no-stateful-effect-construction`](src/rules/effect/no-stateful-effect-construction.ts)             | Review captured assignments and explicitly unsafe API calls made while constructing an Effect-returning function; syntax cannot prove owner semantics. | None                                                                                |
+| [`no-stateful-effect-construction`](src/rules/effect/no-stateful-effect-construction.ts)             | Warn on captured writes and direct native collection mutations before Effect execution; excludes local builders and already-lazy constructors. | None                                                                                |
 | [`no-throw-in-effect-gen`](src/rules/effect/no-throw-in-effect-gen.ts)                               | Disallow native throw statements inside Effect.gen, Effect.fn, and Effect.fnUntraced workflows.                                                        | None                                                                                |
 | [`no-unjustified-effect-try-promise`](src/rules/effect/no-unjustified-effect-try-promise.ts)         | Require an adjacent justification before object-form Effect.tryPromise in selected source.                                                             | None                                                                                |
 | [`no-unmanaged-effect-scope`](src/rules/effect/no-unmanaged-effect-scope.ts)                         | Disallow Scope.make outside Effect.acquireRelease in domain code while allowing explicit host/runtime owners.                                          | `allowedFiles`, `allowedDirectories`, `allowedPathFragments`                        |

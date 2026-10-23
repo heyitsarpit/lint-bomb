@@ -68,7 +68,7 @@ export const noSwallowedCleanupErrorRule = defineRule({
     },
     messages: {
       swallowedCleanupError:
-        "This cleanup rejection is converted to success, so the test cannot detect a failed lifecycle operation. Assert the expected failure or let the rejection fail the test.",
+        "This cleanup rejection is converted to success, so the test cannot detect failed cleanup. Await the Promise directly or use assert.rejects for an expected rejection; for Effect cleanup, inspect Effect.exit when the complete Cause matters.",
     },
   },
   createOnce(context) {

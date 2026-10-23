@@ -39,7 +39,7 @@ export const noPromiseMicrotaskBarrierRule = defineRule({
     },
     messages: {
       microtaskBarrier:
-        "This test depends on an implicit microtask turn. Await an explicit lifecycle signal or use the deterministic scheduler owned by the test harness.",
+        "A microtask turn does not prove readiness or completion. Await a contract-owned lifecycle signal, such as Deferred.await. Use TestClock to control elapsed Effect time; advancing time does not independently prove that a lifecycle transition occurred.",
     },
   },
   createOnce(context) {

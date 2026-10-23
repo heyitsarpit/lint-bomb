@@ -22,7 +22,7 @@ export const noTernaryIifeRule = defineRule({
 		docs: { description: "Disallow immediately invoked functions in ternary branches." },
 		messages: {
 			ternaryIife:
-				"Move this immediately invoked function out of the conditional expression and use explicit control flow.",
+				"Remove a trivial immediately invoked wrapper; otherwise use explicit branches or a meaningful named function. Preserve lazy branch evaluation and the branch result.",
 		},
 	},
 	createOnce(context) {

@@ -37,7 +37,7 @@ export const noRedundantReadonlyWrapperRule = defineRule({
 		},
 		messages: {
 			redundant:
-				"This Readonly wrapper duplicates readonly members. Choose either Readonly<{ ... }> or readonly properties.",
+				"This Readonly wrapper duplicates readonly members. If the contract requires readonly, keep one spelling; otherwise use a plain internal record. Preserve public guarantees and configure required readonly contracts as exceptions to the broader readonly review policy rather than removing them to silence another diagnostic.",
 		},
 	},
 	createOnce(context) {

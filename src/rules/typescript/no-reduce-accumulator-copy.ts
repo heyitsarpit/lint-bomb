@@ -70,7 +70,7 @@ export const noReduceAccumulatorCopyRule = defineRule({
     type: "problem",
     docs: { description: "Disallow copying growing reducer accumulators with Object.assign, Array.from, or array copy methods." },
     messages: {
-      accumulatorCopy: "Do not copy the reducer accumulator on every iteration; growing copies can cause quadratic work. Mutate a fresh, locally owned accumulator and return it, or use an iterator pipeline/flatMap.",
+      accumulatorCopy: "Repeatedly copying a growing reducer accumulator can cause quadratic work. Mutate a fresh, locally owned builder before publication, or use a collection operation with the required output and traversal semantics. Preserve copying when the initial state is shared or prior versions must remain observable; never mutate caller-owned or published state merely to remove copies.",
     },
   },
 	createOnce(context) {

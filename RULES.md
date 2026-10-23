@@ -1,11 +1,11 @@
 # Rules
 
 Rule targets and messages, including implemented admission, module-state and tagged-model changes.
-Captured-mutation expansion needs a decision; discarded-Effect detection remains proposed.
+Captured native-collection mutation is covered by the construction warning; discarded-Effect detection remains proposed.
 
-Prescriptions follow [the examples](examples/). Reviewed rules through `no-optional-domain-properties`
-are approved; their documented and shipped messages are aligned. The eager-mutation check is narrowed
-and configured as a warning in the example application. Remaining prescriptions await approval.
+Prescriptions follow [the examples](examples/). Reviewed rules through `no-throw-in-effect-gen`
+are approved; their documented and shipped messages are aligned. Both construction-timing checks are narrowed
+and configured as warnings in the example application. Remaining prescriptions await approval.
 Deviation notes distinguish documented messages from shipped diagnostics in `src/rules/`.
 
 ## no-anonymous-default-export
@@ -896,7 +896,7 @@ Use a required Option for independent absence. Put state-specific required field
 Import the owning source module directly from package internals. Keep public entrypoints as consumer
 routes and generated output as build output. Configure package boundaries explicitly.
 
-**Message deviation:** None. The documented and shipped messages follow this prescription.
+**Message deviation:** None. The approved prescription and both messages are aligned.
 
 **Target**
 
@@ -925,8 +925,7 @@ representation and its owned projectors. Outside that project contract, use doma
 values internally and Schema.TaggedError for encoded contracts. Do not impose Diagnostic on generic
 consumers.
 
-**Message deviation:** None within its Flow State-only scope. The project-specific message must
-remain scoped; the generic Promise-adapter rule must not inherit its Diagnostic prescription.
+**Message deviation:** None. Approved within its existing Flow State-only scope; do not impose Diagnostic on generic consumers.
 
 **Target**
 
@@ -950,9 +949,7 @@ Wait for a contract-owned readiness or completion signal, such as Deferred.await
 Effect time with TestClock. Advancing time or yielding a microtask does not independently prove that
 a lifecycle transition occurred.
 
-**Message deviation:** The documented message names Deferred and TestClock with their distinct
-roles. The shipped message only mentions a lifecycle signal or deterministic scheduler and leaves
-the concrete Effect tools unspecified.
+**Message deviation:** None. The approved prescription and both messages are aligned.
 
 **Target**
 
@@ -966,7 +963,7 @@ async function flush() {
 
 **Message**
 
-A microtask turn does not prove readiness. Await an explicit lifecycle signal, such as Deferred.await; use TestClock to control elapsed time rather than scheduler progress.
+A microtask turn does not prove readiness or completion. Await a contract-owned lifecycle signal, such as Deferred.await. Use TestClock to control elapsed Effect time; advancing time does not independently prove that a lifecycle transition occurred.
 
 ## no-public-entrypoint-export-drift
 
@@ -976,7 +973,7 @@ Declare public exports explicitly and import their internal owners directly. Kee
 routes independent so internal additions cannot silently expand another route. Configure the actual
 entrypoints explicitly.
 
-**Message deviation:** None. The documented and shipped messages follow this prescription.
+**Message deviation:** None. The approved prescription and both messages are aligned.
 
 **Target**
 
@@ -996,43 +993,22 @@ Public entrypoints must list exports explicitly so internal additions cannot dri
 
 Public entrypoints must not compose through another public entrypoint. Import the owning internal module instead.
 
-## no-public-runtime-infrastructure
-
-### Prescription
-
-Keep invariant-preserving state and execution controls behind their owner. Expose meaningful
-commands, observations, and lifecycle operations. A public Stream or Effect can be a valid
-observation protocol; its type or name alone does not prove an infrastructure leak.
-
-**Message deviation:** Both messages suggest domain operations, but the documented message directs
-all detected handles to become private. The shipped review wording is less categorical. Preserve
-intentionally public observation and lifecycle contracts.
-
-**Target**
-
-```ts
-import { Queue, Effect } from "effect";
-export interface Engine {
-  mailbox: Queue.Queue<string>;
-  consumer: Effect.Effect<void>;
-}
-```
-
-**Message**
-
-Review this infrastructure handle exported through a public route. Keep it private to its owner and expose domain commands, observations, drain, or shutdown instead.
-
 ## no-raw-try-catch
 
 ### Prescription
 
-Use Schema parsers for admission and Result for pure expected rejection. Adapt an unavoidable
-throwing synchronous foreign API with object-form Effect.try and a declared error mapping. Prefer
-existing Effect-native operations; do not introduce Effect around a total pure transformation.
+Use Schema parsers for admission and Result for pure expected rejection; Result is not an exception
+catcher. Adapt synchronous foreign exceptions with object-form Effect.try and foreign Promise
+rejections with object-form Effect.tryPromise. Compose existing Effects directly through gen,
+flatMap, or other combinators. Use mapError for error translation and catchTag/catchTags for selective
+recovery. Preserve required fallbacks and failure channels.
 
-**Message deviation:** The documented message supplies the boundary-specific choices. The shipped
-message only says Result or an Effect boundary, which can encourage arbitrary wrappers or treating
-Result as an exception catcher.
+Effect.try establishes Effect<A, E, never> from a synchronous callback and its error mapper.
+It does not execute an Effect returned by the callback or lift that inner Effect's channels.
+Existing Effects keep their requirements through composition; mapError deliberately changes E
+while preserving A and R. Do not run an Effect inside a constructor merely to catch its failure.
+
+**Message deviation:** None. The approved prescription and both messages are aligned.
 
 **Target**
 
@@ -1048,7 +1024,7 @@ try {
 
 **Message**
 
-Use Schema for admission and Result for pure expected failure. For an unavoidable throwing foreign API, use Effect.try with a typed error at the adapter boundary.
+Raw try/catch is forbidden here. Use Schema parsers for admission and Result for pure expected rejection. Adapt synchronous foreign exceptions with Effect.try({ try, catch }) and foreign Promise rejections with Effect.tryPromise({ try, catch }). Compose existing Effects directly; use Effect.mapError for error translation and Effect.catchTag/catchTags for selective recovery. Effect.try does not execute a returned Effect or lift its A/E/R channels into the outer Effect.
 
 ## no-readonly
 
@@ -1058,9 +1034,7 @@ Keep internal trusted records plain unless the contract needs immutability. Pres
 readonly guarantees. Protect retained facts through ownership and detached publication where
 required; readonly syntax alone does not provide runtime isolation.
 
-**Message deviation:** The documented message gives removal and preservation choices but omits
-runtime ownership. The shipped message only requests review. Neither should prescribe Data solely to
-replace readonly spelling.
+**Message deviation:** None. The approved prescription and both messages are aligned.
 
 **Target**
 
@@ -1070,7 +1044,7 @@ type Value = { readonly value: string };
 
 **Message**
 
-Review this readonly declaration against its public contract and owner boundary. Remove redundant annotations; retain readonly when the observable contract requires it.
+Review whether this readonly declaration is required by the observable contract. Keep ordinary internal trusted records plain and retain required public readonly guarantees. Protect retained facts through ownership and detached publication where needed; readonly syntax alone does not provide runtime isolation. Do not introduce Data merely to replace readonly spelling.
 
 ## no-reduce-accumulator-copy
 
@@ -1080,9 +1054,7 @@ Avoid repeatedly copying a growing accumulator. Mutate a fresh local builder bef
 use a collection operation with the required output and traversal semantics. Never mutate
 caller-owned or already-published state merely to remove copies.
 
-**Message deviation:** Both messages identify fresh local mutation, but offer iterator pipelines or
-flatMap without checking the output contract. Those alternatives do not directly replace every
-record-building reduction.
+**Message deviation:** None. The approved prescription and both messages are aligned.
 
 **Target**
 
@@ -1092,7 +1064,7 @@ items.reduce((acc, item) => ({ ...acc, [item.id]: item }), {});
 
 **Message**
 
-Do not copy the reducer accumulator on every iteration; growing copies can cause quadratic work. Mutate a fresh, locally owned accumulator and return it, or use an iterator pipeline/flatMap.
+Repeatedly copying a growing reducer accumulator can cause quadratic work. Mutate a fresh, locally owned builder before publication, or use a collection operation with the required output and traversal semantics. Preserve copying when the initial state is shared or prior versions must remain observable; never mutate caller-owned or published state merely to remove copies.
 
 ## no-redundant-readonly-wrapper
 
@@ -1102,9 +1074,7 @@ Use one readonly representation when the public contract requires it. For ordina
 remove unnecessary qualification under the same ownership policy as no-readonly. Coordinate
 diagnostics so the suggested correction does not trigger a conflicting rule.
 
-**Message deviation:** Both messages recommend Readonly or readonly properties without the ownership
-decision. Both alternatives also trigger no-readonly, leaving the consumer without a consistent
-repair.
+**Message deviation:** None. The approved prescription and both messages are aligned.
 
 **Target**
 
@@ -1114,7 +1084,7 @@ type Value = Readonly<{ readonly value: string }>;
 
 **Message**
 
-This Readonly wrapper duplicates readonly members. Choose either Readonly&lt;{ ... }&gt; or readonly properties.
+This Readonly wrapper duplicates readonly members. If the contract requires readonly, keep one spelling; otherwise use a plain internal record. Preserve public guarantees and configure required readonly contracts as exceptions to the broader readonly review policy rather than removing them to silence another diagnostic.
 
 ## no-reflect-apply
 
@@ -1124,8 +1094,7 @@ Call through a typed function contract so argument and result relationships rema
 unavoidable dynamic dispatch at an explicit adapter. Preserve receiver binding when replacing
 Reflect.apply; a direct unbound call may change behavior.
 
-**Message deviation:** Both messages recommend a typed call or named interface, but omit receiver
-binding. The repair must preserve the original this argument when it is meaningful.
+**Message deviation:** None. The approved prescription and both messages are aligned.
 
 **Target**
 
@@ -1135,7 +1104,7 @@ Reflect.apply(callback, undefined, [value]);
 
 **Message**
 
-Replace `Reflect.apply` with a typed function call. Model dynamic dispatch behind a named interface.
+Replace Reflect.apply with a call through a typed function contract, preserving argument and result relationships. Preserve receiver binding: a bare callback call is not equivalent when the original receiver matters. Keep unavoidable dynamic invocation in an explicit adapter with a declared dispatch contract.
 
 ## no-reflect-get
 
@@ -1145,9 +1114,7 @@ Use typed property access on an established protocol. Decode unknown input at ad
 generic key/value relationships for trusted dynamic access. Do not revalidate a trusted object
 merely because its key is selected dynamically.
 
-**Message deviation:** Both messages say to parse dynamic input without distinguishing unknown
-external data from trusted dynamic keys. They should preserve the established protocol in the latter
-case.
+**Message deviation:** None. The approved prescription and shipped message are aligned.
 
 **Target**
 
@@ -1157,19 +1124,26 @@ Reflect.get(value, key);
 
 **Message**
 
-Replace `Reflect.get` with typed property access. Parse dynamic input into a named domain type before reading it.
+Use typed property access that preserves the key/value relationship. Decode external unknown input with Schema at admission and carry that type downstream. If Reflect.get uses an explicit receiver, preserve its getter semantics when redesigning the access.
 
 ## no-runtime-typeof
 
 ### Prescription
 
-Keep the runtime typeof ban. Admit external data with Schema, then use the existing model's guards
-or matchers. For trusted local narrowing, use suitable Predicate, Option, or Result helpers. A
-type-inspection expression is not evidence that the value crossed an external boundary.
+Keep the runtime typeof ban. Inspect declared and inferred value types, object-property types,
+function-return types, control-flow narrowing, and provenance before choosing a replacement.
+Remove a check when its fact is already established. If admission did not establish a required fact,
+use Schema there and strengthen the protocol passed downstream; consumers reuse that evidence.
 
-**Message deviation:** Both messages frame typeof as a boundary-validation issue and omit local
-narrowing alternatives. The rule also targets non-check expressions, such as storing typeof, so the
-message must not claim every target is an admission check.
+For genuine local narrowing, use Predicate.isString/isNumber/hasProperty. For declared variants,
+use Data.taggedEnum $is/$match, Schema.TaggedUnion or Schema.toTaggedUnion .isAnyOf/.match,
+or Option/Result guards and matchers as appropriate. Do not mechanically replace redundant typeof
+checks with redundant predicates.
+
+The detector bans syntax. Type inspection and tracing admission are repair steps for the agent;
+the rule does not perform TypeScript type analysis or prove that validation is missing.
+
+**Message deviation:** None. The approved prescription and shipped message are aligned.
 
 **Target**
 
@@ -1179,7 +1153,7 @@ const kind = typeof value;
 
 **Message**
 
-This typeof check establishes a representation, not a domain contract. Decode external input once with its Schema, then branch on admitted variants or domain values.
+Runtime typeof is disallowed. Inspect declared/inferred value, property and return types, control-flow narrowing, and provenance first; remove checks whose facts are already established. If facts are missing, establish them with Schema at admission and strengthen the downstream protocol. Use Predicate.isString/isNumber/hasProperty only for genuine local narrowing, or the declared tagged model, Option or Result guards/matchers for their own variants.
 
 ## no-service-shape-parameter-extraction
 
@@ -1189,8 +1163,7 @@ Declare the capability operation contract explicitly in Context.Service<Self, Co
 Layer implementation satisfy that contract and infer its construction dependencies. Do not recover
 the public contract indirectly from the Service.of constructor machinery.
 
-**Message deviation:** The documented message gives the concrete Service declaration. The shipped
-message only requests an explicit service type, without naming that declaration pattern.
+**Message deviation:** None. The approved prescription and shipped message are aligned.
 
 **Target**
 
@@ -1202,7 +1175,7 @@ type Value = Parameters<(typeof Service)["of"]>[0];
 
 **Message**
 
-Declare the capability contract directly in Context.Service&lt;Self, Contract&gt;. Do not recover it through Parameters&lt;(typeof Service)["of"]&gt;[0].
+Declare the capability contract directly in Context.Service<Self, Contract> and let its Layer satisfy it. Do not recover the public contract through Parameters<(typeof Service)["of"]>[0]; infer construction dependencies from the implementation.
 
 ## no-shallow-json-domain-cast
 
@@ -1212,9 +1185,7 @@ Declare one Schema.fromJsonString codec for the JSON protocol and derive reusabl
 encoders as needed. Use Effect parsers in workflows or Result parsers for synchronous admission.
 Reuse schema-aware HTTP or storage adapters when they already own decoding.
 
-**Message deviation:** The documented message names the codec and parser choices. The shipped
-message offers Schema or a security decoder without the codec pattern. The detector also reports
-bare JSON.parse assignments, so it cannot claim every target already returns a domain type.
+**Message deviation:** None. The approved prescription and shipped message are aligned.
 
 **Target**
 
@@ -1224,7 +1195,7 @@ const value = JSON.parse(source) as DomainValue;
 
 **Message**
 
-This JSON.parse path does not establish an admitted domain value. Define a Schema.fromJsonString codec and reuse Schema.decodeEffect or Schema.decodeResult at the JSON boundary.
+This JSON.parse path does not establish an admitted domain value. Define a Schema.fromJsonString codec and reuse Schema.decodeEffect or Schema.decodeResult at the JSON boundary. Reuse a schema-aware adapter when it already owns decoding.
 
 ## no-shape-in-symbol-names
 
@@ -1234,7 +1205,7 @@ Name application symbols for their responsibility or protocol meaning. Treat the
 ban as a project convention; a word alone cannot establish duplicated authority or incorrect data
 modeling.
 
-**Message deviation:** None. The documented and shipped messages follow this prescription.
+**Message deviation:** None. The approved prescription and shipped message are aligned.
 
 **Target**
 
@@ -1254,8 +1225,7 @@ Compute derived fields before constructing a complete value. Return one object l
 construction does not require observable intermediate mutation. Preserve property precedence and any
 meaningful source-evaluation behavior.
 
-**Message deviation:** Both messages prescribe one literal without stating the property-precedence
-and evaluation obligations. The replacement must not change the construction contract.
+**Message deviation:** None. The approved prescription and shipped message are aligned.
 
 **Target**
 
@@ -1268,23 +1238,29 @@ function create() {
 
 **Message**
 
-Do not stage object construction through repeated Object.assign calls. Compute derived values first and return one object literal.
+Compute derived values first and construct one complete object literal when behavior is equivalent. Preserve property overwrite precedence, source evaluation, getter/setter behavior, and any observable intermediate identity.
 
-## no-stateful-effect-construction [MODIFY — NEEDS DECISION]
-
-The captured-collection extension is on hold pending a user decision. Existing checks remain in place.
+## no-stateful-effect-construction
 
 ### Prescription
 
-Defer execution-time changes to captured owner state inside Effect.sync or an executed generator.
-Use Effect.suspend for a factory returning another Effect. Keep fresh local builders and native lazy
-constructors free of unnecessary wrappers. The proposed captured-collection expansion remains
-unapproved.
+Defer execution-time writes to captured owner state with its Effect-native operation, Effect.sync,
+or an executed Effect.gen/Effect.fn generator. Use Effect.suspend for an Effect-producing factory.
+Keep fresh local builders plain. Deferred.make and Scope.make already describe lazy allocation;
+do not wrap them merely because they are constructors. Allocate mutable initial values inside the
+intended execution or Layer lifetime: a fresh Ref does not copy its initial Map.
 
-**Message deviation:** The documented messages distinguish local builders and the relevant execution
-APIs. The shipped message names only owner claims, reservations, or cancellation and does not
-explain the local-construction exception. Neither message establishes detector coverage of arbitrary
-collection mutations.
+This is a warning in the example configuration. It recognizes captured assignments/updates and
+direct mutations of captured bindings initialized with unshadowed native Map, Set, Array, or array
+literals. It excludes fresh same-function builders, reassigned bindings, custom/imported receivers,
+and collection aliases. Effect-return inference is syntactic, not TypeScript checking; helper bodies,
+arbitrary side effects, and intentional timing contracts require review.
+
+Recognized deferred callbacks include sync/suspend, selected combinators, gen/fn/fnUntraced.
+fnUntracedEager does not receive that lazy exemption. Assignments and increments inside succeed
+arguments belong to the paired eager-value warning; direct native mutator calls stay in this rule, avoiding duplicates.
+
+**Message deviation:** None. The approved prescription and shipped message are aligned.
 
 **Target**
 
@@ -1299,7 +1275,7 @@ function make(): Effect.Effect<void> {
 }
 ```
 
-Extend detection to mutations of captured built-in collections. Here the Layer owns the Map,
+Detection also covers direct mutations of captured built-in collections. Here the Layer owns the Map,
 but calling register mutates it before the returned Effect executes.
 
 ```ts
@@ -1319,13 +1295,9 @@ const layer = Layer.effect(
 );
 ```
 
-**Messages**
+**Message**
 
-Review this captured mutation or unsafe call during Effect construction. Defer execution-time work inside Effect.sync or Effect.gen; use Effect.suspend for a factory returning another Effect. Local construction builders need no extra wrapper.
-
-This captured collection is mutated while constructing an Effect. Defer execution-time mutation
-with Effect.sync or inside Effect.gen. Use Effect.suspend when deferring an Effect-producing
-factory. Local construction builders need no extra wrapper.
+Review this captured-state write during Effect construction. For execution-time mutation, use the owner's Effect-native operation, Effect.sync for a synchronous operation, or an executed Effect.gen/Effect.fn generator. Use Effect.suspend for an Effect-producing factory. Keep fresh local builders plain and do not wrap already-lazy constructors such as Deferred.make or Scope.make. Mutable initial values must be allocated in the intended execution or Layer lifetime.
 
 ## no-swallowed-cleanup-error
 
@@ -1335,9 +1307,7 @@ Keep cleanup failures observable in tests. Await successful cleanup directly; as
 rejection explicitly. For Effect cleanup, inspect Effect.exit when defects, interruption, or
 combined causes are part of the tested contract.
 
-**Message deviation:** The documented message includes Effect.exit and complete Cause handling. The
-shipped message only mentions expected failure or rejected Promises. This remains a test-only rule,
-without the rejected production-cleanup expansion.
+**Message deviation:** None. The approved prescription and shipped message are aligned.
 
 **Target**
 
@@ -1359,7 +1329,7 @@ Express branch-local work through ordinary control flow or a meaningful named bo
 evaluation lazy and preserve its result; avoid an immediately invoked wrapper whose only role is
 fitting statements into an expression.
 
-**Message deviation:** None. The documented and shipped messages follow this prescription.
+**Message deviation:** None. The approved prescription and shipped message are aligned.
 
 **Target**
 
@@ -1369,7 +1339,7 @@ const value = enabled ? (() => buildValue())() : fallback;
 
 **Message**
 
-Move this immediately invoked function out of the conditional expression and use explicit control flow.
+Remove a trivial immediately invoked wrapper; otherwise use explicit branches or a meaningful named function. Preserve lazy branch evaluation and the branch result.
 
 ## no-throw-in-effect-gen
 
@@ -1379,9 +1349,7 @@ Represent expected failure with Effect.fail and a declared domain error. Use Eff
 invariant defect. Native throws become defects outside the typed E channel; they do not inherently
 bypass Effect finalizers.
 
-**Message deviation:** The documented message correctly focuses on the typed error channel. The
-shipped message couples recovery, interruption, and cleanup to the replacement and can imply that
-native throw bypasses cleanup. Keep that distinction explicit.
+**Message deviation:** None. The approved prescription and shipped message are aligned.
 
 **Target**
 
@@ -1394,7 +1362,7 @@ Effect.gen(function* () {
 
 **Message**
 
-Yield Effect.fail with a tagged error for expected failure, or Effect.die for an invariant defect. Native throw bypasses the typed error channel.
+Yield Effect.fail with a tagged error for expected failure, or Effect.die for an invariant defect. Native throw bypasses the typed E channel, but does not inherently bypass Effect finalizers. Compose the Effect without starting a nested runtime.
 
 ## no-unjustified-effect-try-promise
 

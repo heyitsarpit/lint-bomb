@@ -35,6 +35,10 @@ tester.run("no-eager-stateful-effect-succeed", noEagerStatefulEffectSucceedRule,
   ],
   invalid: [
     {
+      code: 'import { Effect } from "effect"; Effect.fnUntracedEager(function* () { return yield* Effect.succeed(++state.count); });',
+      errors: [{ messageId: "eager" }],
+    },
+    {
       code: 'import { Effect } from "effect"; Effect.succeed(state.value = next);',
       errors: [{ messageId: "eager" }],
     },
