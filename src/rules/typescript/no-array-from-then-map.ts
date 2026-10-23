@@ -2,6 +2,8 @@ import { defineRule } from "@oxlint/plugins";
 
 import type { ESTree, Scope, SourceCode } from "@oxlint/plugins";
 
+import { memberName } from "../../shared/effect/effect-call.ts";
+
 function isGlobalArray(sourceCode: SourceCode, identifier: ESTree.IdentifierReference): boolean {
 	let scope: Scope | null = sourceCode.getScope(identifier);
 	while (scope !== null) {
@@ -21,13 +23,11 @@ function isArrayFromCall(
 	const callee = expression.callee;
 	return (
 		callee.type === "MemberExpression" &&
-		!callee.computed &&
 		callee.object.type === "Identifier" &&
 		callee.object.name === "Array" &&
 		isGlobalArray(sourceCode, callee.object) &&
-		callee.property.type === "Identifier" &&
 		expression.arguments.length === 1 &&
-		callee.property.name === "from"
+		memberName(callee) === "from"
 	);
 }
 
@@ -46,10 +46,8 @@ export const noArrayFromThenMapRule = defineRule({
 			CallExpression(node: ESTree.CallExpression) {
 				const callee = node.callee;
 				if (
-					callee.type === "MemberExpression" &&
-					!callee.computed &&
-					callee.property.type === "Identifier" &&
-					callee.property.name === "map" &&
+			callee.type === "MemberExpression" &&
+			memberName(callee) === "map" &&
 					isArrayFromCall(context.sourceCode, callee.object)
 				) {
 					context.report({ node, messageId: "arrayFromThenMap" });

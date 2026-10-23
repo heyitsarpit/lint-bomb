@@ -57,6 +57,95 @@ function referencesAccumulator(
   return false;
 }
 
+function isReturnedReplacement(
+	callback: ESTree.Node,
+	variable: Variable,
+	copy: ESTree.Node,
+	returnStatement: ESTree.ReturnStatement,
+): boolean {
+	if (
+		(callback.type !== "ArrowFunctionExpression" && callback.type !== "FunctionExpression") ||
+		callback.body === null || callback.body.type !== "BlockStatement" ||
+		returnStatement.parent !== callback.body
+	) return false;
+	const body = callback.body.body;
+	const returnIndex = body.indexOf(returnStatement);
+	if (returnIndex < 0) return false;
+	return variable.references.some((reference) => {
+		if (!reference.isWrite() || reference.init) return false;
+		const assignment = reference.identifier.parent;
+		if (
+			assignment?.type !== "AssignmentExpression" || assignment.operator !== "=" ||
+			assignment.left !== reference.identifier || assignment.right !== copy
+		) return false;
+		const statement = assignment.parent;
+		if (
+			statement?.type !== "ExpressionStatement" || statement.expression !== assignment ||
+			statement.parent !== callback.body
+		) return false;
+		const assignmentIndex = body.indexOf(statement);
+		return assignmentIndex >= 0 && assignmentIndex < returnIndex;
+	});
+}
+
+function hasObservableEscape(
+	sourceCode: SourceCode,
+	variable: Variable,
+	copy: ESTree.Node,
+	callback: ESTree.Node,
+	visited = new Set<Variable>(),
+): boolean {
+	if (visited.has(variable)) return false;
+	visited.add(variable);
+	for (const reference of variable.references) {
+		if (!reference.isRead()) continue;
+		let value: ESTree.Node = reference.identifier;
+		let parent = value.parent;
+		while (
+			parent !== null &&
+			(parent.type === "ParenthesizedExpression" || parent.type === "TSAsExpression" ||
+				parent.type === "TSTypeAssertion" || parent.type === "TSNonNullExpression" ||
+				parent.type === "TSSatisfiesExpression")
+		) {
+			value = parent;
+			parent = value.parent;
+		}
+		let insideCopy = false;
+		for (let current: ESTree.Node | null = reference.identifier; current !== null; current = current.parent) {
+			if (current === copy) {
+				insideCopy = true;
+				break;
+			}
+		}
+		if (insideCopy) continue;
+		if (
+			parent?.type === "ReturnStatement" && parent.argument === value &&
+			isReturnedReplacement(callback, variable, copy, parent)
+		) continue;
+		if (
+			parent?.type === "VariableDeclarator" && parent.init === value &&
+			parent.id.type === "Identifier" && parent.parent.type === "VariableDeclaration" &&
+			parent.parent.kind === "const"
+		) {
+			const alias = resolveArrayBinding(sourceCode, parent.id);
+			if (alias === null || hasObservableEscape(sourceCode, alias, copy, callback, visited)) return true;
+			continue;
+		}
+		// Reading a member from the accumulator does not publish the accumulator itself.
+		if (parent?.type === "MemberExpression" && parent.object === value) continue;
+		// Any other read can retain or publish this version. Be conservative.
+		return true;
+	}
+	return false;
+}
+
+function accumulatorEscapes(sourceCode: SourceCode, callback: ESTree.Node, accumulator: { readonly start: number }, copy: ESTree.Node): boolean {
+	const variable = sourceCode.getDeclaredVariables(callback).find((candidate) =>
+		candidate.identifiers.some((identifier) => identifier.start === accumulator.start),
+	);
+	return variable !== undefined && hasObservableEscape(sourceCode, variable, copy, callback);
+}
+
 function isGlobalCopyOwner(sourceCode: SourceCode, node: ESTree.Node, name: string): boolean {
   node = unwrapArrayExpression(node);
   if (node.type !== "Identifier" || node.name !== name) return false;
@@ -89,7 +178,9 @@ export const noReduceAccumulatorCopyRule = defineRule({
 						accumulator,
 					),
 				);
-				if (copiesAccumulator) context.report({ node, messageId: "accumulatorCopy" });
+				if (copiesAccumulator && !accumulatorEscapes(context.sourceCode, reducer.callback, reducer.accumulator, node)) {
+					context.report({ node, messageId: "accumulatorCopy" });
+				}
 			},
 			CallExpression(node) {
         const method = arrayMethodTarget(node.callee);
@@ -118,7 +209,9 @@ export const noReduceAccumulatorCopyRule = defineRule({
             isKnownArrayExpression(context.sourceCode, initialValue);
           copiesAccumulator = arrayAccumulator && isAccumulator(method.object);
         }
-        if (copiesAccumulator) context.report({ node, messageId: "accumulatorCopy" });
+				if (copiesAccumulator && !accumulatorEscapes(context.sourceCode, reducer.callback, reducer.accumulator, node)) {
+					context.report({ node, messageId: "accumulatorCopy" });
+				}
       },
     };
   },

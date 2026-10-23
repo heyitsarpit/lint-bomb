@@ -102,6 +102,42 @@ tester.run("no-inward-module-dependency", noInwardModuleDependencyRule, {
 			],
 			errors: [{ messageId: "inwardDependency" }],
 		},
+		{
+			code: 'import { run } from "../cli/run.js"; import { test } from "../testing/test.js"; void run; void test;',
+			filename: "/project/src/core/value.ts",
+			options: [{ profiles: [
+				{ sourceRoot: "/project/src", forbiddenRoots: ["/project/src/testing"] },
+				{ sourceRoot: "/project/src/core", forbiddenRoots: ["/project/src/cli"] },
+			] }],
+			errors: [{ messageId: "inwardDependency" }, { messageId: "inwardDependency" }],
+		},
+		{
+			code: 'import { run } from "../cli/run.js"; import { test } from "../testing/test.js"; void run; void test;',
+			filename: "/project/src/core/value.ts",
+			options: [{ profiles: [
+				{ sourceRoot: "/project/src/core", forbiddenRoots: ["/project/src/cli"] },
+				{ sourceRoot: "/project/src", forbiddenRoots: ["/project/src/testing"] },
+			] }],
+			errors: [{ messageId: "inwardDependency" }, { messageId: "inwardDependency" }],
+		},
+		{
+			code: 'import { run } from "../testing/run.js"; void run;',
+			filename: "/project/src/core/value.ts",
+			options: [{ profiles: [
+				{ sourceRoot: "/project/src", forbiddenRoots: ["/project/src/testing"] },
+				{ sourceRoot: "/project/src/core", forbiddenRoots: ["/project/src/testing"] },
+			] }],
+			errors: [{ messageId: "inwardDependency" }],
+		},
+		{
+			code: 'import { run } from "../cli/run.js"; void run;',
+			filename: "/project/src/testing/helper.ts",
+			options: [{ profiles: [
+				{ sourceRoot: "/project/src/core", forbiddenRoots: ["/project/src/public"] },
+				{ sourceRoot: "/project/src/testing", forbiddenRoots: ["/project/src/cli"] },
+			] }],
+			errors: [{ messageId: "inwardDependency" }],
+		},
 	],
 });
 

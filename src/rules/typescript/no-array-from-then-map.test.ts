@@ -5,6 +5,8 @@ const tester = createRuleTester("no-array-from-then-map");
 
 tester.run("no-array-from-then-map", noArrayFromThenMapRule, {
 	valid: [
+'Array[key](iterable).map(callback);',
+'function local(Array) { return Array[`from`](iterable).map(callback); }',
 		"const values = Array.from(iterable, callback);",
 		"const values = Array.from(iterable, callback).map(otherCallback);",
 		"const values = iterable.map(callback);",
@@ -12,6 +14,8 @@ tester.run("no-array-from-then-map", noArrayFromThenMapRule, {
 		"function convert(Array) { return Array.from(iterable).map(callback); }",
 	],
 	invalid: [
+{ code: 'Array[`from`](iterable).map(callback);', errors: [{messageId: "arrayFromThenMap"}] },
+{ code: 'Array["from"](iterable).map(callback);', errors: [{messageId: "arrayFromThenMap"}] },
 		{
 			code: "const values = Array.from(iterable).map(callback);",
 			errors: [{ messageId: "arrayFromThenMap" }],
@@ -30,6 +34,14 @@ tester.run("no-array-from-then-map", noArrayFromThenMapRule, {
 		},
 		{
 			code: "const values = Array.from(iterable).map(callback).filter(Boolean);",
+			errors: [{ messageId: "arrayFromThenMap" }],
+		},
+		{
+			code: 'const values = Array.from(iterable)["map"](callback);',
+			errors: [{ messageId: "arrayFromThenMap" }],
+		},
+		{
+			code: 'const values = Array.from(iterable)[`map`](callback);',
 			errors: [{ messageId: "arrayFromThenMap" }],
 		},
 	],

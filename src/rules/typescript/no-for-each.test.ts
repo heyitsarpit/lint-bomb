@@ -8,8 +8,10 @@ tester.run("no-for-each", noForEachRule, {
 		"const values = items.map((item) => item.id);",
 		"for (const item of items) consume(item);",
 		'import { Effect } from "effect"; Effect.forEach(items, run, { concurrency: 1 });',
+		'import { Effect } from "effect"; Effect[`forEach`](items, run, { concurrency: 1 });',
 		'import { Effect as E } from "effect"; E["forEach"](items, run, { concurrency: 1 });',
 		'import * as Fx from "effect"; Fx.Effect.forEach(items, run, { concurrency: 1 });',
+		'items[`for${method}Each`]((item) => consume(item));',
 	],
 	invalid: [
 		{
@@ -22,6 +24,10 @@ tester.run("no-for-each", noForEachRule, {
 		},
 		{
 			code: 'items["forEach"]((item) => item);',
+			errors: [{ messageId: "forEach" }],
+		},
+		{
+			code: 'items[`forEach`]((item) => item);',
 			errors: [{ messageId: "forEach" }],
 		},
 		{

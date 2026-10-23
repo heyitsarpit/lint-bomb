@@ -7,13 +7,53 @@ function containsForbiddenSymbolName(name: string): boolean {
   return name.toLowerCase().includes(FORBIDDEN_SYMBOL_NAME);
 }
 
+function isVariablePatternBinding(node: ESTree.Node): boolean {
+  let current = node;
+  while (current.parent !== null) {
+    const parent = current.parent;
+    if (parent.type === "VariableDeclarator") return parent.id === current;
+    if (
+      parent.type === "Property" &&
+      parent.parent.type === "ObjectPattern" &&
+      parent.value === current
+    ) {
+      current = parent;
+      continue;
+    }
+    if (parent.type === "RestElement" && parent.argument === current) {
+      current = parent;
+      continue;
+    }
+    if (parent.type === "AssignmentPattern" && parent.left === current) {
+      current = parent;
+      continue;
+    }
+    if (
+      parent.type === "ObjectPattern" &&
+      parent.properties.some((property) => property === current)
+    ) {
+      current = parent;
+      continue;
+    }
+    if (parent.type === "ArrayPattern" && parent.elements.some((element) => element === current)) {
+      current = parent;
+      continue;
+    }
+    return false;
+  }
+  return false;
+}
+
 function isDeclarationIdentifier(node: ESTree.Node): boolean {
   const parent = node.parent;
-	if (parent === null) return false;
+  if (parent === null) return false;
   return (
     (parent.type === "VariableDeclarator" && parent.id === node) ||
-    ((parent.type === "FunctionDeclaration" || parent.type === "ClassDeclaration") && parent.id === node) ||
-    ((parent.type === "FunctionExpression" || parent.type === "ClassExpression") && parent.id === node) ||
+    isVariablePatternBinding(node) ||
+    ((parent.type === "FunctionDeclaration" || parent.type === "ClassDeclaration") &&
+      parent.id === node) ||
+    ((parent.type === "FunctionExpression" || parent.type === "ClassExpression") &&
+      parent.id === node) ||
     (parent.type === "TSTypeAliasDeclaration" && parent.id === node) ||
     (parent.type === "TSInterfaceDeclaration" && parent.id === node) ||
     (parent.type === "TSEnumDeclaration" && parent.id === node) ||

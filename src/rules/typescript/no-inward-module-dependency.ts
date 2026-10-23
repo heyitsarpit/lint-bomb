@@ -68,17 +68,19 @@ export const noInwardModuleDependencyRule = defineRule({
 		defaultOptions,
 	},
 	createOnce(context) {
-		let sourceProfile: Profile | null = null;
+		let sourceProfiles: Profile[] = [];
 
 		const check = (node: ESTree.Node) => {
-			if (sourceProfile === null) return;
+			if (sourceProfiles.length === 0) return;
 			const specifier = specifierOf(node);
 			if (specifier === null) return;
 			const resolved = resolveRelativeModule(context.filename, specifier);
 			if (resolved === null) return;
-			const forbiddenRoot = sourceProfile.forbiddenRoots.find((root) =>
-				isWithin(stripModuleExtension(resolved), stripModuleExtension(root), context.cwd),
-			);
+			const matchingRoots = sourceProfiles
+				.flatMap((profile) => profile.forbiddenRoots)
+				.filter((root) => isWithin(stripModuleExtension(resolved), stripModuleExtension(root), context.cwd))
+				.sort((left, right) => left < right ? -1 : left > right ? 1 : 0);
+			const forbiddenRoot = matchingRoots[0];
 			if (forbiddenRoot !== undefined) {
 				context.report({
 					node,
@@ -90,7 +92,7 @@ export const noInwardModuleDependencyRule = defineRule({
 
 		return {
 			Program(node: ESTree.Program) {
-				sourceProfile = null;
+				sourceProfiles = [];
 				const option = context.options?.[0] as Partial<RuleOptions[0]> | undefined;
 				const candidates = option?.profiles ?? (option === undefined ? [] : [option]);
 				const profiles = (Array.isArray(candidates) ? candidates : []).filter((profile): profile is Profile =>
@@ -100,7 +102,7 @@ export const noInwardModuleDependencyRule = defineRule({
 					context.report({ node, messageId: "configuration" });
 					return;
 				}
-				sourceProfile = profiles.find((profile) => isWithin(context.filename, profile.sourceRoot, context.cwd)) ?? null;
+				sourceProfiles = profiles.filter((profile) => isWithin(context.filename, profile.sourceRoot, context.cwd));
 			},
 			ImportDeclaration: check,
 			ExportNamedDeclaration: check,

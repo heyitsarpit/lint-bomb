@@ -4,29 +4,42 @@ import type { ESTree } from "@oxlint/plugins";
 
 const cleanupMethodNames = new Set(["close", "dispose", "release", "teardown", "unsubscribe"]);
 
-import { isTestFile } from "../../shared/file-scope.ts";
+import { isTestFile, normalizedFilename } from "../../shared/file-scope.ts";
+
+function isCleanupTestFile(filename: string): boolean {
+  return (
+    isTestFile(filename) ||
+    /(?:^|\/)(?:test|tests)\/.*\.[cm]?[jt]sx?$/u.test(normalizedFilename(filename))
+  );
+}
+
+function staticMemberName(member: ESTree.MemberExpression): string | null {
+  if (!member.computed && member.property.type === "Identifier") return member.property.name;
+  return member.computed &&
+    member.property.type === "Literal" &&
+    typeof member.property.value === "string"
+    ? member.property.value
+    : null;
+}
 
 function staticCallName(call: ESTree.CallExpression): string | null {
   const { callee } = call;
   if (callee.type === "Identifier") return callee.name;
-  if (
-    callee.type === "MemberExpression" &&
-    !callee.computed &&
-    callee.property.type === "Identifier"
-  ) {
-    return callee.property.name;
-  }
-  return null;
+  return callee.type === "MemberExpression" ? staticMemberName(callee) : null;
 }
 
 function returnsUndefined(handler: ESTree.Expression): boolean {
-	if (handler.type !== "ArrowFunctionExpression" || handler.params.length !== 0) return false;
-	const body = handler.body;
-	if (body.type === "BlockStatement") {
-		return body.body.length === 0 ||
-			(body.body.length === 1 && body.body[0]?.type === "ReturnStatement" && body.body[0].argument === null);
-	}
-	return (
+  if (handler.type !== "ArrowFunctionExpression" || handler.params.length !== 0) return false;
+  const body = handler.body;
+  if (body.type === "BlockStatement") {
+    return (
+      body.body.length === 0 ||
+      (body.body.length === 1 &&
+        body.body[0]?.type === "ReturnStatement" &&
+        body.body[0].argument === null)
+    );
+  }
+  return (
     (body.type === "Identifier" && body.name === "undefined") ||
     (body.type === "UnaryExpression" &&
       body.operator === "void" &&
@@ -40,9 +53,7 @@ function swallowsCleanupRejection(node: ESTree.CallExpression): boolean {
   const { callee } = node;
   if (
     callee.type !== "MemberExpression" ||
-    callee.computed ||
-    callee.property.type !== "Identifier" ||
-    callee.property.name !== "catch" ||
+    staticMemberName(callee) !== "catch" ||
     callee.object.type !== "CallExpression"
   ) {
     return false;
@@ -76,7 +87,7 @@ export const noSwallowedCleanupErrorRule = defineRule({
 
     return {
       Program() {
-        testFile = isTestFile(context.filename);
+        testFile = isCleanupTestFile(context.filename);
       },
       CallExpression(node: ESTree.CallExpression) {
         if (testFile && swallowsCleanupRejection(node)) {

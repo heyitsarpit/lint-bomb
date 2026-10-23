@@ -23,10 +23,18 @@ function withoutExtension(value: string): string {
 	return value.replace(/\.[cm]?[jt]sx?$/u, "");
 }
 
+function isModuleFile(value: string): boolean {
+	return /\.[cm]?[jt]sx?$/u.test(value);
+}
+
 function isPublicEntrypoint(filename: string, sourceRoot: string, entrypoints: readonly string[], cwd: string): boolean {
-	return entrypoints.some((entrypoint) =>
-		isPathWithin(filename, `${sourceRoot}/${normalizedPath(entrypoint)}`, cwd),
-	);
+	return entrypoints.some((entrypoint) => {
+		const normalizedEntry = normalizedPath(entrypoint);
+		const candidate = `${sourceRoot}/${normalizedEntry}`;
+		return isModuleFile(normalizedEntry)
+			? isPathWithin(filename, candidate, cwd)
+			: isPathWithin(filename, `${sourceRoot}/${withoutExtension(normalizedEntry)}`, cwd);
+	});
 }
 
 function isAnotherPublicEntrypoint(
@@ -42,8 +50,12 @@ function isAnotherPublicEntrypoint(
 	const prefix = configuredPath(sourceRoot, cwd);
 	const current = stripModuleExtension(normalizeModulePath(filename));
 	return entrypoints.some((entrypoint) => {
-		const candidate = `${prefix}/${withoutExtension(normalizedPath(entrypoint))}`;
-		return resolved !== current && isPathWithin(resolved, candidate);
+		const normalizedEntry = normalizedPath(entrypoint);
+		const candidate = `${prefix}/${withoutExtension(normalizedEntry)}`;
+		const anotherEntrypoint = isModuleFile(normalizedEntry)
+			? configuredPath(resolved, cwd) === configuredPath(candidate, cwd)
+			: isPathWithin(resolved, candidate);
+		return resolved !== current && anotherEntrypoint;
 	});
 }
 
@@ -111,6 +123,15 @@ export const noPublicEntrypointExportDriftRule = defineRule({
 			},
 			ExportAllDeclaration(node: ESTree.ExportAllDeclaration) {
 				if (publicEntrypoint) context.report({ node, messageId: "starReExport" });
+			},
+			TSImportType(node: ESTree.TSImportType) {
+				const specifier = typeof node.source.value === "string" ? node.source.value : null;
+				if (
+					publicEntrypoint && specifier !== null && activeProfile !== null &&
+					isAnotherPublicEntrypoint(context.filename, specifier, activeProfile.sourceRoot, activeProfile.entrypoints, context.cwd)
+				) {
+					context.report({ node, messageId: "crossEntrypoint" });
+				}
 			},
 			ImportDeclaration(node: ESTree.ImportDeclaration) {
 				const specifier = typeof node.source.value === "string" ? node.source.value : null;
