@@ -18,9 +18,9 @@ export const noManualEffectErrorTagRule = defineRule({
 				"Use Effect tagged error handlers instead of manually branching on `_tag` in a catch handler.",
 		},
 		messages: {
-			tag: "Use Effect.catchTag or Effect.catchTags instead of manually discriminating a tagged error in a broad Effect catch handler.",
+			tag: "Use Effect.catchTag or Effect.catchTags for selective tagged-error recovery. Preserve the existing fallback and failure channels; do not drop recovery for other cases. Use Effect.mapError when translating error vocabulary rather than recovering.",
 			reason:
-				"Use Effect.catchReason or Effect.catchReasons instead of manually discriminating a tagged `reason` in a broad Effect catch handler.",
+				"Use Effect.catchReason or Effect.catchReasons for selective recovery from supported tagged reasons. Preserve the existing fallback, failure channels, and interruption behavior; replacing selected cases must not discard other handling.",
 		},
 	},
 	createOnce(context) {

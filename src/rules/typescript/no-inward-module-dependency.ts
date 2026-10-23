@@ -40,7 +40,7 @@ export const noInwardModuleDependencyRule = defineRule({
 		messages: {
 			configuration: "Configure explicit nonempty architecture boundaries for this rule; see its options.",
 			inwardDependency:
-				"Core code must not depend inward on `{{root}}`. Move composition outward or depend on a narrow port.",
+				"Core code must not import the configured boundary `{{root}}`. Depend on the required protocol or capability contract and select implementations at application composition. Use Layer wiring for Effect Services; keep pure transformations as plain functions.",
 		},
 		schema: [
 			{

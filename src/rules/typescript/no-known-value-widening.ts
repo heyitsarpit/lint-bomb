@@ -130,7 +130,7 @@ export const noKnownValueWideningRule = defineRule({
 		},
 		messages: {
 			widening:
-				"The explicit {{target}} type on {{subject}} discards known type evidence. Keep inference, validate with `satisfies`, or use a named owner contract.",
+				"The explicit {{target}} type on {{subject}} discards known type evidence. Preserve inference and generic relationships, or check compatibility with satisfies. Keep deliberate named contracts and valid finite-key dictionaries; review whether a broader dictionary is intentionally open before replacing it.",
 		},
 	},
 	createOnce(context) {

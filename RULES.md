@@ -3,8 +3,8 @@
 Rule targets and messages, including implemented admission, module-state and tagged-model changes.
 Captured-mutation expansion needs a decision; discarded-Effect detection remains proposed.
 
-Prescriptions follow [the examples](examples/). The reviewed rules through `no-explicit-any` are
-approved; their documented and shipped messages are aligned. The eager-mutation check is narrowed
+Prescriptions follow [the examples](examples/). Reviewed rules through `no-manual-effect-error-tag`
+are approved; their documented and shipped messages are aligned. The eager-mutation check is narrowed
 and configured as a warning in the example application. Remaining prescriptions await approval.
 Deviation notes distinguish documented messages from shipped diagnostics in `src/rules/`.
 
@@ -408,12 +408,12 @@ This explicit any erases the value contract. Preserve a generic, inferred type, 
 
 ### Prescription
 
-Use for...of for plain imperative iteration so ordering and control flow stay visible. For Effectful
-traversal, compose Effect.forEach with an explicit concurrency policy. Do not replace Effect
-composition with an unexecuted loop of Effects.
+Use for...of for imperative iteration or Effect.forEach with an explicit concurrency policy for
+Effectful traversal. Native .forEach discards callback results and does not await asynchronous work.
+Returning an Effect from its callback does not execute it. The blanket ban is a preventive style
+convention; synchronous .forEach is valid, and this detector does not prove asynchronous misuse.
 
-**Message deviation:** Both messages only prescribe for...of. The rule already exempts
-Effect.forEach, but the message omits the Effectful traversal alternative.
+**Message deviation:** None. The approved prescription and both messages are aligned.
 
 **Target**
 
@@ -423,17 +423,18 @@ items.forEach((item) => consume(item));
 
 **Message**
 
-Use a `for...of` loop instead of `.forEach(...)`. This keeps control flow and async behavior visible.
+Use for...of for imperative iteration or Effect.forEach with an explicit concurrency policy for Effectful traversal. Native .forEach discards callback results and does not await asynchronous work; returning an Effect does not execute it.
 
 ## no-generic-utility-module
 
 ### Prescription
 
-Name a module after its coherent responsibility or protocol. Extract a module for meaningful
-knowledge, reuse, or ownership; renaming a mixed utility collection alone does not establish
-cohesion.
+Name a module after its coherent responsibility. Keep domain knowledge with its domain, even when
+many consumers reuse it. Put genuinely generic reused functions in focused shared modules, and reuse
+library operations first. Keep small private helpers with their consumer. Do not duplicate functions,
+create a Service, or create a file per helper merely to avoid a utility filename.
 
-**Message deviation:** None. The documented and shipped messages follow this prescription.
+**Message deviation:** None. The approved prescription and both messages are aligned.
 
 **Target**
 
@@ -445,7 +446,7 @@ export const parseValue = () => 1;
 
 **Message**
 
-Name this module after the domain concept it owns instead of using a generic utility filename.
+Name this module after its coherent responsibility. Keep domain knowledge with its domain; put genuinely generic, reused functions in focused shared modules. Reuse existing library operations first, and do not duplicate functions or create a file per helper merely to avoid a utility filename.
 
 ## no-god-service-shape
 
@@ -455,8 +456,7 @@ Review whether operations serve one cohesive capability. Split independent autho
 into explicit Service contracts and compose their Layers. Keep operations together when their shared
 invariants require one owner.
 
-**Message deviation:** Both messages demand a split from member count alone. Count does not
-establish independent capabilities; splitting one invariant owner can make the design less correct.
+**Message deviation:** None. The approved prescription and both messages are aligned.
 
 **Target**
 
@@ -486,7 +486,7 @@ interface LargeService {
 
 **Message**
 
-`{{name}}` has {{members}} members. Split this dependency bag into cohesive ports owned by separate capabilities.
+`{{name}}` has {{members}} members. Review whether these operations serve one cohesive capability. Split independent authority or lifetimes into explicit contracts and compose Service Layers where appropriate; keep operations together when shared invariants require one owner. Member count alone does not justify a split.
 
 ## no-implicit-effect-concurrency
 
@@ -496,9 +496,7 @@ Choose traversal concurrency explicitly at the composition site. Use 1 for seria
 finite budget for bounded parallel work, or unbounded only as a deliberate application policy. State
 ownership must enforce correctness independently of that choice.
 
-**Message deviation:** The shipped message requests explicitness and permits all supported choices.
-The documented message only names serial or finite budgets, despite stating that the detector does
-not require finiteness. It should retain the approved unbounded option.
+**Message deviation:** None. The approved prescription and both messages are aligned.
 
 **Target**
 
@@ -509,7 +507,7 @@ Effect.all(items);
 
 **Message**
 
-Effect.{{method}} runs sequentially by default. Pass an explicit { concurrency } option: use 1 for serial work or a finite application budget for independent work. This rule checks explicitness, not whether the budget is finite.
+Effect.{{method}} runs sequentially by default. Choose an explicit concurrency policy at this composition site: 1 for serial execution, a finite budget for bounded parallel work, or "unbounded" when deliberate. This rule checks explicitness; state ownership must enforce correctness independently of concurrency.
 
 ## no-inline-import-type-query
 
@@ -518,7 +516,7 @@ Effect.{{method}} runs sequentially by default. Pass an explicit { concurrency }
 Declare reusable type dependencies with named import type declarations. Keep the dependency visible
 at module scope. Preserve declaration-file and generated-code exceptions.
 
-**Message deviation:** None. The documented and shipped messages follow this prescription.
+**Message deviation:** None. The approved prescription and both messages are aligned.
 
 **Target**
 
@@ -540,9 +538,7 @@ Keep configured dependency direction explicit. Core consumers depend on the requ
 capability contract; application composition selects implementations. Use Layer wiring for Effect
 Services without inventing Services for pure values.
 
-**Message deviation:** The documented message includes conditional Layer wiring. The shipped message
-only suggests a narrow port or outward composition and leaves the concrete Effect pattern
-unspecified.
+**Message deviation:** None. The approved prescription and both messages are aligned.
 
 **Target**
 
@@ -559,7 +555,7 @@ void run;
 
 Configure explicit nonempty architecture boundaries for this rule; see its options.
 
-Core code must not import the configured boundary {{root}}. Depend on a narrow contract and move implementation selection to application composition; use Layer wiring when the dependency is an Effect Service.
+Core code must not import the configured boundary `{{root}}`. Depend on the required protocol or capability contract and select implementations at application composition. Use Layer wiring for Effect Services; keep pure transformations as plain functions.
 
 ## no-known-value-widening
 
@@ -570,7 +566,7 @@ to check compatibility without replacing inference. Keep an explicit named contr
 abstraction is intentional; do not replace valid finite-key dictionaries merely because they use
 Record.
 
-**Message deviation:** None. The documented and shipped messages follow this prescription.
+**Message deviation:** None. The approved prescription and both messages are aligned.
 
 **Target**
 
@@ -580,7 +576,7 @@ const labels: Record<string, string> = { save: "Save" };
 
 **Message**
 
-The explicit {{target}} type on {{subject}} discards known type evidence. Keep inference, validate with `satisfies`, or use a named owner contract.
+The explicit {{target}} type on {{subject}} discards known type evidence. Preserve inference and generic relationships, or check compatibility with satisfies. Keep deliberate named contracts and valid finite-key dictionaries; review whether a broader dictionary is intentionally open before replacing it.
 
 ## no-large-production-file
 
@@ -590,9 +586,7 @@ Review cohesion and the number of concerns a reader must trace. Split independen
 at meaningful boundaries when justified. Keep one invariant owner intact; line count alone does not
 justify more files.
 
-**Message deviation:** The documented message follows this prescription. The shipped message equates
-cohesion with one owner, although a pure module may need no state owner and a coherent composite may
-coordinate several.
+**Message deviation:** None. The approved prescription and both messages are aligned.
 
 **Target**
 
@@ -609,7 +603,7 @@ const customValue3 = 3;
 
 **Message**
 
-This source module is {{lines}} lines long. Review whether its responsibilities remain cohesive; split independent concerns when justified, rather than dividing the file into arbitrary chunks.
+This source module is {{lines}} lines long. Review whether its responsibilities remain cohesive and extract independent concerns when justified. Keep related invariants and their owner together; line count alone does not justify arbitrary file splits.
 
 ## no-local-definite-assignment
 
@@ -619,7 +613,7 @@ Construct the value at declaration or return it from explicit control flow. Let 
 assignment before use rather than suppressing the uninitialized state with a definite-assignment
 assertion.
 
-**Message deviation:** None. The documented and shipped messages follow this prescription.
+**Message deviation:** None. The approved prescription and both messages are aligned.
 
 **Target**
 
@@ -640,9 +634,7 @@ Recover selected expected errors with Effect.catchTag or catchTags; use catchRea
 for supported nested reasons. Translate error vocabularies with mapError. Preserve the original
 fallback, failure channels, and interruption behavior.
 
-**Message deviation:** Both messages identify the recovery APIs, but omit preservation of fallback
-behavior. A broad catch may have a meaningful default branch; replacing only its named cases can
-change the contract.
+**Message deviation:** None. The approved prescription and both messages are aligned.
 
 **Target**
 
@@ -653,9 +645,9 @@ Effect.catch((error) => (error._tag === "NotFound" ? recover : fail));
 
 **Messages**
 
-Use Effect.catchTag or Effect.catchTags instead of manually discriminating a tagged error in a broad Effect catch handler.
+Use Effect.catchTag or Effect.catchTags for selective tagged-error recovery. Preserve the existing fallback and failure channels; do not drop recovery for other cases. Use Effect.mapError when translating error vocabulary rather than recovering.
 
-Use Effect.catchReason or Effect.catchReasons instead of manually discriminating a tagged `reason` in a broad Effect catch handler.
+Use Effect.catchReason or Effect.catchReasons for selective recovery from supported tagged reasons. Preserve the existing fallback, failure channels, and interruption behavior; replacing selected cases must not discard other handling.
 
 ## no-manual-tag-comparison
 

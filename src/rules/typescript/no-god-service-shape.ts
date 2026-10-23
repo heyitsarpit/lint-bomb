@@ -30,7 +30,7 @@ export const noGodServiceShapeRule = defineRule({
 		},
 		messages: {
 			godServiceShape:
-				"`{{name}}` has {{members}} members. Split this dependency bag into cohesive ports owned by separate capabilities.",
+				"`{{name}}` has {{members}} members. Review whether these operations serve one cohesive capability. Split independent authority or lifetimes into explicit contracts and compose Service Layers where appropriate; keep operations together when shared invariants require one owner. Member count alone does not justify a split.",
 		},
 		schema: [
 			{

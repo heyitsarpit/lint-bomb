@@ -25,7 +25,7 @@ export const noForEachRule = defineRule({
 		},
 		messages: {
 			forEach:
-				"Use a `for...of` loop instead of `.forEach(...)`. This keeps control flow and async behavior visible.",
+				"Use for...of for imperative iteration or Effect.forEach with an explicit concurrency policy for Effectful traversal. Native .forEach discards callback results and does not await asynchronous work; returning an Effect does not execute it.",
 		},
 	},
 	createOnce(context) {

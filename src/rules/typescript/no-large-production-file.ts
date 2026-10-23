@@ -37,7 +37,7 @@ export const noLargeProductionFileRule = defineRule({
 		},
 		messages: {
 			largeFile:
-				"This package source module is {{lines}} lines long. Confirm it still has one owner or document the decomposition decision.",
+				"This source module is {{lines}} lines long. Review whether its responsibilities remain cohesive and extract independent concerns when justified. Keep related invariants and their owner together; line count alone does not justify arbitrary file splits.",
 		},
 		schema: [
 			{

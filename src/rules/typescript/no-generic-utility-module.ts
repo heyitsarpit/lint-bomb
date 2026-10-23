@@ -20,7 +20,7 @@ export const noGenericUtilityModuleRule = defineRule({
 		},
 		messages: {
 			genericUtilityModule:
-				"Name this module after the domain concept it owns instead of using a generic utility filename.",
+				"Name this module after its coherent responsibility. Keep domain knowledge with its domain; put genuinely generic, reused functions in focused shared modules. Reuse existing library operations first, and do not duplicate functions or create a file per helper merely to avoid a utility filename.",
 		},
 		schema: [
 			{

@@ -50,7 +50,7 @@ export const noImplicitEffectConcurrencyRule = defineRule({
 		},
 		messages: {
 			concurrency:
-				"Effect.{{method}} runs sequentially by default. Pass an explicit { concurrency } option so the coordination choice is visible.",
+				"Effect.{{method}} runs sequentially by default. Choose an explicit concurrency policy at this composition site: 1 for serial execution, a finite budget for bounded parallel work, or \"unbounded\" when deliberate. This rule checks explicitness; state ownership must enforce correctness independently of concurrency.",
 		},
 	},
 	createOnce(context) {
