@@ -278,9 +278,9 @@ export const preferEffectNativeTaggedTypesRule = defineRule({
 		},
 		messages: {
 			result:
-				"`{{name}}` hand-writes a two-way success/failure outcome. Use Effect `Result.Result<Success, Failure>` directly.",
+				"{{name}} hand-writes success and failure alternatives. Use Result.Result<Success, Failure> for a pure outcome, or Exit for a complete Effect outcome. If this is an admitted or encoded contract, let Schema own its variants.",
 			taggedEnum:
-				"`{{name}}` uses a handwritten closed tagged union. Define it with `Data.TaggedEnum` and construct variants with `Data.taggedEnum` to follow the project's model convention.",
+				"{{name}} hand-writes a closed tagged model. Use Data.TaggedEnum with Data.taggedEnum for trusted domain variants. For admitted or encoded variants, let Schema own the model and derive its matching; do not duplicate it with a parallel Data enum.",
 		},
 		schema: [
 			{

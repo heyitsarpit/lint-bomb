@@ -189,7 +189,7 @@ tester.run("prefer-effect-native-tagged-types", preferEffectNativeTaggedTypesRul
 			filename: "/project/packages/models/generic-wrapper.ts",
 			options: [{ modelRoots: ["/project/packages/models"] }],
 			errors: [{
-				message: "`T` uses a handwritten closed tagged union. Define it with `Data.TaggedEnum` and construct variants with `Data.taggedEnum` to follow the project's model convention.",
+				message: "T hand-writes a closed tagged model. Use Data.TaggedEnum with Data.taggedEnum for trusted domain variants. For admitted or encoded variants, let Schema own the model and derive its matching; do not duplicate it with a parallel Data enum.",
 			}],
 		},
 	],

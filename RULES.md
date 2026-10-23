@@ -3,7 +3,7 @@
 Rule targets and messages, including implemented admission, module-state and tagged-model changes.
 Captured native-collection mutation is covered by the construction warning; discarded-Effect detection remains proposed.
 
-Prescriptions follow [the examples](examples/). Reviewed rules through `no-throw-in-effect-gen`
+Prescriptions follow [the examples](examples/). Reviewed rules through `require-readable-spacing`
 are approved; their documented and shipped messages are aligned. Both construction-timing checks are narrowed
 and configured as warnings in the example application. Remaining prescriptions await approval.
 Deviation notes distinguish documented messages from shipped diagnostics in `src/rules/`.
@@ -1372,9 +1372,7 @@ Prefer Effect-native dependencies. At an unavoidable foreign Promise seam, use E
 try, catch }) and document the constraint. Translate rejection into a domain Data.TaggedError, or
 Schema.TaggedError when the error has an encoded contract. Preserve the underlying cause.
 
-**Message deviation:** The documented messages give the domain error choices but omit cause
-preservation. The shipped invalid-form message requires Diagnostic, leaking a Flow State-specific
-contract into a generic adapter rule.
+**Message deviation:** None. The approved prescription and shipped messages are aligned.
 
 **Target**
 
@@ -1387,9 +1385,9 @@ Effect.tryPromise({ try: work, catch: mapError });
 
 **Messages**
 
-Prefer an Effect-native dependency. For unavoidable Promise interop, use Effect.tryPromise({ try, catch }) in the foreign adapter and document why the boundary is needed.
+Prefer an Effect-native dependency. For unavoidable Promise interop, use Effect.tryPromise({ try, catch }) at the foreign adapter and add an adjacent FLOW_STATE_ALLOW_EFFECT_TRY_PROMISE: reason explaining the constraint. Translate rejection into a domain tagged error and preserve its cause.
 
-Use Effect.tryPromise({ try, catch }) at the foreign adapter. Translate rejection into a domain error, using Data.TaggedError internally or Schema.TaggedError for an encoded error contract.
+Use Effect.tryPromise({ try, catch }) at the foreign adapter. Translate rejection into Data.TaggedError internally or Schema.TaggedError for an encoded error contract, preserving the underlying cause.
 
 ## no-unknown
 
@@ -1399,9 +1397,7 @@ Preserve named protocols and generic relationships inside the application. At co
 boundaries, derive validation and the admitted type from Schema. Keep unknown only where the
 boundary genuinely receives unconstrained data or a documented erasure requires it.
 
-**Message deviation:** Both messages largely align. The general unknown message should make boundary
-decoding explicit; a named type or waiver alone cannot establish external input validity. Local
-predicates over already-established data remain distinct from admission.
+**Message deviation:** None. The approved prescription and shipped messages are aligned.
 
 **Target**
 
@@ -1411,7 +1407,7 @@ type Box = { value: unknown };
 
 **Message**
 
-This `unknown` loses an application contract. Use a named type or generic, decode at the boundary, or document intentional erasure with `FLOW_STATE_ALLOW_UNKNOWN:`.
+This unknown loses an application contract. Preserve the named type or generic relationship. For external input, decode with Schema at admission and carry the established type downstream. Document intentional erasure with FLOW_STATE_ALLOW_UNKNOWN:.
 
 **Target — configured admission**
 
@@ -1435,9 +1431,7 @@ child scope explicitly, register Scope.close with Effect.acquireRelease in its o
 Acquisition syntax alone does not prove that the finalizer closes the correct scope with the
 required Exit.
 
-**Message deviation:** The documented message names scoped and Scope.close. The shipped message
-requires immediate acquireRelease ownership without either detail; its syntax check does not verify
-the release body.
+**Message deviation:** None. The approved prescription and shipped messages are aligned.
 
 **Target**
 
@@ -1461,7 +1455,7 @@ Give dictionary values a concrete named, generic, or Schema-derived contract. Pr
 relationships where required. Admit external payloads before insertion, then let consumers rely on
 those established facts.
 
-**Message deviation:** None. The documented and shipped messages follow this prescription.
+**Message deviation:** None. The approved prescription and shipped messages are aligned.
 
 **Target**
 
@@ -1481,9 +1475,7 @@ Use Fiber.join or Fiber.await when the contract requires waiting, and Fiber.inte
 cooperative cancellation. Keep necessary immediate nonblocking runtime inspection at its configured
 host owner. Waiting is not a behavior-preserving replacement for polling.
 
-**Message deviation:** The documented message names the APIs and preserves polling semantics. The
-shipped message only says safe Fiber API or host owner, leaving the actual operation and its
-semantic difference unspecified.
+**Message deviation:** None. The approved prescription and shipped messages are aligned.
 
 **Target**
 
@@ -1507,9 +1499,7 @@ Keep domain execution Effect-native. At a foreign adapter, use object-form Effec
 Promise APIs or Effect.callback for callback registration. Convert Effects to host Promises only at
 the configured host boundary.
 
-**Message deviation:** The documented message aligns. The shipped message recommends Effect.async,
-absent from installed Effect 4.0.5. Adapter recognition also uses the old async spelling; aligning
-the text later will require aligning that detector behavior.
+**Message deviation:** None. The approved prescription and shipped messages are aligned.
 
 **Target**
 
@@ -1532,7 +1522,7 @@ Carry the original inferred type or generic relationship from construction throu
 not widen to a broad container and then assert the original facts back. Decode genuinely unknown
 boundary input once.
 
-**Message deviation:** None. The documented and shipped messages follow this prescription.
+**Message deviation:** None. The approved prescription and shipped messages are aligned.
 
 **Target**
 
@@ -1556,10 +1546,7 @@ Use Data.TaggedEnum and Data.taggedEnum for trusted closed domain cases. Use Res
 success/failure and Exit when a complete Effect outcome is required. Let Schema own admitted or
 encoded variants and derive matching from that same model; do not add a parallel Data enum.
 
-**Message deviation:** The documented Result message acknowledges wire contracts, but both
-tagged-union messages prescribe Data without the Schema-owned alternative. The shipped Result
-message also omits wire contracts. Trusted-model configuration and projection exceptions remain part
-of detector scope.
+**Message deviation:** None. The approved prescription and shipped messages are aligned.
 
 **Target**
 
@@ -1569,9 +1556,9 @@ type Outcome<Value> = { _tag: "observation"; value: Value } | { _tag: "defect"; 
 
 **Messages**
 
-{{name}} hand-writes success and failure alternatives. Use Result.Result&lt;Success, Failure&gt; for a pure outcome; if this is a wire contract, let Schema own its variants.
+{{name}} hand-writes success and failure alternatives. Use Result.Result<Success, Failure> for a pure outcome, or Exit for a complete Effect outcome. If this is an admitted or encoded contract, let Schema own its variants.
 
-`{{name}}` uses a handwritten closed tagged union. Define it with `Data.TaggedEnum` and construct variants with `Data.taggedEnum` to follow the project's model convention.
+{{name}} hand-writes a closed tagged model. Use Data.TaggedEnum with Data.taggedEnum for trusted domain variants. For admitted or encoded variants, let Schema own the model and derive its matching; do not duplicate it with a parallel Data enum.
 
 ## prefer-inferred-return-types
 
@@ -1582,7 +1569,7 @@ explicit return contracts when they protect a public boundary or resolve an infe
 with a meaningful RETURN_TYPE reason. Do not inline behavior or add casts merely to avoid the
 convention.
 
-**Message deviation:** None. The documented and shipped messages follow this prescription.
+**Message deviation:** None. The approved prescription and shipped messages are aligned.
 
 **Target**
 
@@ -1606,8 +1593,7 @@ Separate declarations and logical statement groups with readable whitespace. Kee
 bindings together and attach comments to their declarations. Treat this as formatting policy without
 adding conceptual layers or helper functions.
 
-**Message deviation:** None. Short expected/unexpected blank-line diagnostics are sufficient for
-this formatting prescription.
+**Message deviation:** None. The approved prescription and shipped messages are aligned.
 
 **Target**
 

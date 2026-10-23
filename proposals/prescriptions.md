@@ -561,9 +561,9 @@ justification. Does not prove cancellation forwarding or error classification.
 boundary, map rejection to the owning typed error and forward the supplied `AbortSignal` when the
 foreign API supports it. Keep a localized, reasoned waiver for the actual exception.
 
-**Message / limit:** `unjustified` message is adequate. **Change `invalid` message:** “Map rejection
-to Diagnostic” is project-specific; say “map rejection to the owning typed error.” Mention
-cancellation as prescription, not a property the rule verifies.
+**Message / limit:** Messages prescribe a reasoned adapter seam and a domain tagged error with its
+cause retained. No generic Diagnostic requirement remains. Neither error classification nor
+cancellation forwarding is verified by this syntax check.
 
 #### `no-unmanaged-effect-scope`
 
@@ -594,8 +594,8 @@ to inspect the complete `Exit`; `Fiber.join(fiber)` to propagate success/failure
 no safe synchronous poll operation; if nonblocking observation is required, make completion state an
 explicit owner protocol.
 
-**Message / limit:** **Change recommended:** generic “Use safe Fiber API” lacks semantics. Give
-method-specific choices and state that `poll` has no direct safe async replacement.
+**Message / limit:** Names await/join/interrupt and keeps required nonblocking inspection at its
+configured host owner. Waiting is explicitly not equivalent to polling.
 
 #### `no-unwrapped-promise-in-effect-core`
 

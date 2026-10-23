@@ -70,7 +70,7 @@ export const noUnmanagedEffectScopeRule = defineRule({
 		},
 		messages: {
 			unmanaged:
-				"Scope.make must be immediately owned by Effect.acquireRelease so every acquisition has a release path.",
+				"Own this Scope.make with Effect.acquireRelease and close it with Scope.close during release. Prefer Effect.scoped when no explicit scope handle is needed.",
 		},
 	},
 	createOnce(context) {

@@ -5,6 +5,14 @@ const tester = createRuleTester("no-unwrapped-promise-in-effect-core");
 
 tester.run("no-unwrapped-promise-in-effect-core", noUnwrappedPromiseInEffectCoreRule, {
 	valid: [
+		{
+			code: 'import { Effect } from "effect"; const value = Effect.callback(() => Promise.resolve(1));',
+			filename: "/project/packages/flow-state/src/core/domain.ts",
+		},
+		{
+			code: 'import * as Fx from "effect"; const callback = Fx.Effect["callback"]; const value = callback(() => Promise.resolve(1));',
+			filename: "/project/packages/flow-state/src/core/domain.ts",
+		},
 		"const value = Promise.resolve(1);",
 		{
 			code: 'import { Effect } from "effect"; const value = Effect.tryPromise(() => Promise.resolve(1));',
@@ -19,11 +27,11 @@ tester.run("no-unwrapped-promise-in-effect-core", noUnwrappedPromiseInEffectCore
 			filename: "/project/packages/flow-state/src/core/domain.ts",
 		},
 		{
-			code: 'import { async as effectAsync } from "effect/Effect"; const value = effectAsync(() => Promise.resolve(1));',
+			code: 'import { callback as effectCallback } from "effect/Effect"; const value = effectCallback(() => Promise.resolve(1));',
 			filename: "/project/packages/flow-state/src/core/domain.ts",
 		},
 		{
-			code: 'import { Effect } from "effect"; const effectAsync = Effect.async; const value = effectAsync(() => Promise.resolve(1));',
+			code: 'import { Effect } from "effect"; const effectCallback = Effect.callback; const value = effectCallback(() => Promise.resolve(1));',
 			filename: "/project/packages/flow-state/src/core/domain.ts",
 		},
 		{
@@ -38,6 +46,22 @@ tester.run("no-unwrapped-promise-in-effect-core", noUnwrappedPromiseInEffectCore
 		},
 	],
 	invalid: [
+		{
+			code: 'import { Effect } from "effect"; const value = Effect.async(() => Promise.resolve(1));',
+			filename: "/project/packages/flow-state/src/core/domain.ts",
+			errors: [{ messageId: "promise" }],
+		},
+		{
+			code: 'import { Effect } from "effect"; const callback = (fn) => fn(); callback(() => Promise.resolve(1));',
+			filename: "/project/packages/flow-state/src/core/domain.ts",
+			errors: [{ messageId: "promise" }],
+		},
+		{
+			code: 'import { Effect } from "effect"; let callback = Effect.callback; callback = custom; callback(() => Promise.resolve(1));',
+			filename: "/project/packages/flow-state/src/core/domain.ts",
+			errors: [{ messageId: "promise" }],
+		},
+
 		{
 			code: 'import { Effect } from "effect"; const value = Promise.resolve(1);',
 			filename: "/project/packages/flow-state/src/core/domain.ts",

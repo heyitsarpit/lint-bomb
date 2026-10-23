@@ -107,9 +107,9 @@ export const noUnjustifiedEffectTryPromiseRule = defineRule({
 		},
 		messages: {
 			unjustified:
-				"Effect.tryPromise is a Promise boundary. Change the dependency to return Effect, or justify why that is impossible.",
+				"Prefer an Effect-native dependency. For unavoidable Promise interop, use Effect.tryPromise({ try, catch }) at the foreign adapter and add an adjacent FLOW_STATE_ALLOW_EFFECT_TRY_PROMISE: reason explaining the constraint. Translate rejection into a domain tagged error and preserve its cause.",
 			invalid:
-				"Effect.tryPromise must provide both try and catch. Map rejection to Diagnostic.",
+				"Use Effect.tryPromise({ try, catch }) at the foreign adapter. Translate rejection into Data.TaggedError internally or Schema.TaggedError for an encoded error contract, preserving the underlying cause.",
 		},
 	},
 	createOnce(context) {

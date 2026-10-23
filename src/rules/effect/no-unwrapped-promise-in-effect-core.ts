@@ -7,7 +7,7 @@ import { getEffectPromiseCall } from "../../shared/effect/effect-promise.ts";
 import { boundaryOptionsSchema, isEffectHostBoundaryFile } from "../../shared/file-scope.ts";
 import type { BoundaryOptions } from "../../shared/file-scope.ts";
 
-const adapterNames = new Set(["async", "promise", "tryPromise"]);
+const adapterNames = new Set(["callback", "promise", "tryPromise"]);
 function resolveVariable(sourceCode: SourceCode, identifier: ESTree.IdentifierReference): Variable | null {
 	let scope: Scope | null = sourceCode.getScope(identifier);
 	while (scope !== null) {
@@ -58,22 +58,22 @@ function staticMemberName(expression: ESTree.MemberExpression): string | null {
 	return null;
 }
 
-function isStableEffectAsyncReference(
+function isStableEffectCallbackReference(
 	sourceCode: SourceCode,
 	expression: ESTree.Expression,
 	seen: ReadonlySet<Variable> = new Set(),
 ): boolean {
 	if (expression.type === "MemberExpression") {
-		return staticMemberName(expression) === "async" &&
+		return staticMemberName(expression) === "callback" &&
 			isImportedFromEffect(sourceCode, expression.object, new Set(["Effect"]));
 	}
 	if (expression.type !== "Identifier") return false;
-	if (isNamedEffectMethod(sourceCode, expression, "async")) return true;
+	if (isNamedEffectMethod(sourceCode, expression, "callback")) return true;
 	const variable = resolveVariable(sourceCode, expression);
 	if (variable === null || seen.has(variable)) return false;
 	const initializer = variableInitializer(variable);
 	return initializer !== null &&
-		isStableEffectAsyncReference(sourceCode, initializer, new Set([...seen, variable]));
+		isStableEffectCallbackReference(sourceCode, initializer, new Set([...seen, variable]));
 }
 
 function effectAdapterMethodName(node: ESTree.CallExpression): string | null {
@@ -86,11 +86,11 @@ function isEffectAdapterCall(sourceCode: SourceCode, node: ESTree.Node): boolean
 	if (node.type !== "CallExpression") return false;
 	if (getEffectPromiseCall(sourceCode, node) !== null) return true;
 	const callee = node.callee;
-	if (callee.type === "Identifier") return isStableEffectAsyncReference(sourceCode, callee);
+	if (callee.type === "Identifier") return isStableEffectCallbackReference(sourceCode, callee);
 	if (callee.type !== "MemberExpression") return false;
 	const method = effectAdapterMethodName(node);
 	return method !== null && adapterNames.has(method) &&
-		isStableEffectAsyncReference(sourceCode, callee);
+		isStableEffectCallbackReference(sourceCode, callee);
 }
 
 function isInsideEffectAdapter(sourceCode: Parameters<typeof isImportedFromEffect>[0], node: ESTree.Node): boolean {
@@ -160,7 +160,7 @@ export const noUnwrappedPromiseInEffectCoreRule = defineRule({
 		},
 		messages: {
 			promise:
-				"This Promise escapes the Effect adapter boundary. Use object-form Effect.tryPromise in the named foreign adapter or Effect.async, or move the host conversion outward.",
+				"Keep Promise conversion in the foreign adapter: use Effect.tryPromise({ try, catch }) for Promise APIs or Effect.callback for callback APIs. Return Effects through domain code, or move host conversion to its configured boundary.",
 		},
 	},
 	createOnce(context) {

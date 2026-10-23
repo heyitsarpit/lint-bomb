@@ -568,7 +568,7 @@ export const noUnknownRule = defineRule({
 		},
 		messages: {
 			unknown:
-				"This `unknown` loses an application contract. Use a named type or generic, decode at the boundary, or document intentional erasure with `FLOW_STATE_ALLOW_UNKNOWN:`.",
+				"This unknown loses an application contract. Preserve the named type or generic relationship. For external input, decode with Schema at admission and carry the established type downstream. Document intentional erasure with FLOW_STATE_ALLOW_UNKNOWN:.",
 			admission:
 				"This configured admission function manually asserts a domain type from unknown input. Define the admission contract with Schema and use its decoder.",
 		},

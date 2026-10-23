@@ -255,7 +255,7 @@ export const noUnsafeFiberMethodsRule = defineRule({
 		},
 		messages: {
 			unsafeFiberMethod:
-				"Do not call Fiber.{{method}} directly in production domain code. Use the safe Fiber API, or move the operation to an explicit host/runtime owner.",
+				"Fiber.{{method}} is a runtime hook. Use Fiber.await or Fiber.join to wait, and Fiber.interrupt to cancel. Keep required nonblocking runtime inspection at the configured host boundary; waiting is not equivalent to polling.",
 		},
 	},
 	createOnce(context) {
