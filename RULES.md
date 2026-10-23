@@ -3,9 +3,9 @@
 Rule targets and messages, including implemented admission, module-state and tagged-model changes.
 Captured native-collection mutation is covered by the construction warning; discarded-Effect detection remains proposed.
 
-Prescriptions follow [the examples](examples/). Reviewed rules through `require-readable-spacing`
-are approved; their documented and shipped messages are aligned. Both construction-timing checks are narrowed
-and configured as warnings in the example application. Remaining prescriptions await approval.
+Prescriptions follow [the examples](examples/). All 71 rule prescriptions are approved;
+their documented and shipped messages are aligned. Both construction-timing checks are narrowed
+and configured as warnings in the example application.
 Deviation notes distinguish documented messages from shipped diagnostics in `src/rules/`.
 
 ## no-anonymous-default-export
@@ -1617,9 +1617,8 @@ Prefer constructions and generic relationships that preserve type evidence. When
 unavoidable, state the specific established invariant in an adjacent SAFETY comment. A comment
 records the argument; it does not validate input or make an unsound assertion safe.
 
-**Message deviation:** Both messages request a checked invariant but omit the preference to
-eliminate the assertion and the limit of comment-based evidence. This rule verifies documentation
-presence, not the invariant itself.
+**Message deviation:** None. The approved prescription and shipped message are aligned.
+The rule verifies documentation presence, not the invariant itself.
 
 **Target**
 
@@ -1629,7 +1628,7 @@ const value = input as DomainValue;
 
 **Message**
 
-This type assertion has no `SAFETY:` justification. State the checked invariant immediately before the assertion or its containing statement.
+Prefer construction or generic relationships that preserve type evidence. If this assertion is unavoidable, add an adjacent SAFETY: comment stating the specific established invariant. A comment does not validate input or make an unsound assertion safe.
 
 ## use-consistent-type-definitions
 
@@ -1694,4 +1693,4 @@ type Result = Value;
 
 **Message**
 
-This import is used only as a type. Use top-level `import type { ... }` so the runtime boundary is explicit.
+This import is used only as a type. Use top-level `import type { ... }` so runtime dependencies remain explicit. Preserve any required module side effects with a separate side-effect import.

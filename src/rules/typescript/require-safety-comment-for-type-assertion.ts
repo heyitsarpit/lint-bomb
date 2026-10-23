@@ -52,7 +52,7 @@ export const requireSafetyCommentForTypeAssertionRule = defineRule({
     },
     messages: {
       missingSafetyComment:
-        "This type assertion has no `SAFETY:` justification. State the checked invariant immediately before the assertion or its containing statement.",
+        "Prefer construction or generic relationships that preserve type evidence. If this assertion is unavoidable, add an adjacent SAFETY: comment stating the specific established invariant. A comment does not validate input or make an unsound assertion safe.",
     },
   },
   createOnce(context) {

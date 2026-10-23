@@ -51,7 +51,7 @@ export const useImportTypeRule = defineRule({
 		},
 		messages: {
 			importType:
-				"This import is used only as a type. Use top-level `import type { ... }` so the runtime boundary is explicit.",
+				"This import is used only as a type. Use top-level `import type { ... }` so runtime dependencies remain explicit. Preserve any required module side effects with a separate side-effect import.",
 		},
 	},
 	createOnce(context) {
