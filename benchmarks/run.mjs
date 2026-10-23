@@ -17,7 +17,7 @@ const trials = integerArg("trials", args.trials ?? "3");
 const threads = integerArg("threads", args.threads ?? "1");
 const imported = await import(pathToFileURL(pluginPath).href);
 const rules = Object.keys(imported.default?.rules ?? {}).sort();
-if (rules.length !== 71) throw new Error(`Expected 71 lint-bomb rules; found ${rules.length}`);
+if (rules.length === 0) throw new Error("The plugin exports no rules");
 if (trials < 1) throw new Error("--trials must be at least 1");
 const selectedRules = args.only ? args.only.split(",") : rules;
 for (const name of selectedRules)

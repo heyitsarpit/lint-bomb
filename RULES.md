@@ -833,31 +833,6 @@ Package source must not import its own public package name. Import the owning so
 
 Package source must not import built dist output. Import the owning source module directly.
 
-## no-parallel-diagnostic-errors
-
-### Prescription
-
-**Scope:** Flow State rewrite source only.
-
-Within Flow State's configured diagnostic architecture, extend the canonical Diagnostic
-representation and its owned projectors. Outside that project contract, use domain Data.TaggedError
-values internally and Schema.TaggedError for encoded contracts. Do not impose Diagnostic on generic
-consumers.
-
-**Failing target**
-
-File: `src/feature.ts` within the Flow State rewrite source tree.
-
-```ts
-import { Data, Schema } from "effect";
-class A extends Data.TaggedError("A") {}
-class B extends Schema.TaggedError<B>()("B", {}) {}
-```
-
-**Shipped message**
-
-Do not define another Flow State error type. Use Diagnostic; add a diagnostic code and owned projector when a new failure needs representation.
-
 ## no-promise-microtask-barrier
 
 ### Prescription
@@ -1153,6 +1128,27 @@ are checked separately, so a yield in one branch does not suppress an eager path
 Necessarily preceding non-success yields stop the eager path. Assignments and increments inside succeed arguments belong to the paired eager-value
 warning; direct native mutator calls stay in this rule.
 
+Resource acquisition also checks direct Effect.acquireRelease/acquireUseRelease calls. A succeed
+argument containing a constructor or factory call, including a stable const alias, is eager.
+A direct sync callback returning such a captured alias does not defer its creation.
+Passed-in handles, lazy acquisition Effects, primitives, test files, and opaque helpers are excluded.
+This is a review warning, not proof of a leak; intentional ownership transfers remain valid.
+
+**Failing target: eager resource acquisition**
+
+```ts
+import { Effect } from "effect";
+const resource = Effect.acquireRelease(Effect.succeed(openResource()), closeResource);
+```
+
+**Corrected target**
+
+```ts
+const resource = Effect.acquireRelease(Effect.sync(openResource), closeResource);
+```
+
+Use Effect.try instead when synchronous acquisition can throw, and Effect.tryPromise for Promise interop.
+
 **Failing target**
 
 Existing detection: captured assignments during Effect construction.
@@ -1186,9 +1182,11 @@ const layer = Layer.effect(
 );
 ```
 
-**Shipped message**
+**Shipped messages**
 
 Review this captured-state write during Effect construction. For execution-time mutation, use the owner's Effect-native operation, Effect.sync for a synchronous operation, or an executed Effect.gen/Effect.fn generator. Use Effect.suspend for an Effect-producing factory. Keep fresh local builders plain and do not wrap already-lazy constructors such as Deferred.make or Scope.make. Mutable initial values must be allocated in the intended execution or Layer lifetime.
+
+Review this resource-producing expression evaluated before acquisition. Construct the resource inside the acquire Effect: Effect.sync for nonthrowing synchronous creation, Effect.try for throwing creation, or Effect.tryPromise for Promise interop. Keep intentional ownership transfers explicit; moving an existing handle into a thunk does not create it lazily.
 
 ## no-swallowed-cleanup-error
 
@@ -1261,7 +1259,7 @@ Prefer Effect-native dependencies. At an unavoidable foreign Promise seam, use E
 try, catch }) and document the constraint. Translate rejection into a domain Data.TaggedError, or
 Schema.TaggedError when the error has an encoded contract. Preserve the underlying cause.
 
-**Scope:** Flow State policy. Its waiver comment is project-specific.
+The adjacent waiver uses the legacy `FLOW_STATE_ALLOW_EFFECT_TRY_PROMISE` marker.
 
 **Failing target**
 
@@ -1420,6 +1418,29 @@ Use Data.TaggedEnum and Data.taggedEnum for trusted closed domain cases. Use Res
 success/failure and Exit when a complete Effect outcome is required. Let Schema own admitted or
 encoded variants and derive matching from that same model; do not add a parallel Data enum.
 
+Value construction checks apply to explicit annotations resolving to local Data.TaggedEnum aliases
+or supported Schema.Type / Schema.Schema.Type / typeof LocalSchema.Type forms. They cover bindings,
+assignments, direct returns, assertions, and satisfies. Simple local type aliases resolve lexically.
+Match.when/not patterns, known constructor inputs, and exact excludedFiles are exempt.
+Encoded wire types remain separate. Direct schema bindings cover Struct, TaggedStruct, TaggedUnion,
+and Union; arbitrary schema-producing helpers are not resolved.
+Imported model definitions, generic wrappers, and inferred value contexts are not resolved.
+
+**Failing target: handwritten owned value**
+
+```ts
+import { Data } from "effect";
+type Phase = Data.TaggedEnum<{ Ready: { value: number }; Done: {} }>;
+const Phase = Data.taggedEnum<Phase>();
+const state: Phase = { _tag: "Ready", value: 1 };
+```
+
+**Corrected target**
+
+```ts
+const state: Phase = Phase.Ready({ value: 1 });
+```
+
 **Failing target**
 
 ```ts
@@ -1431,6 +1452,8 @@ type Outcome<Value> = { _tag: "observation"; value: Value } | { _tag: "defect"; 
 {{name}} hand-writes success and failure alternatives. Use Result.Result<Success, Failure> for a pure outcome, or Exit for a complete Effect outcome. If this is an admitted or encoded contract, let Schema own its variants.
 
 {{name}} hand-writes a closed tagged model. Use Data.TaggedEnum with Data.taggedEnum for trusted domain variants. For admitted or encoded variants, let Schema own the model and derive its matching; do not duplicate it with a parallel Data enum.
+
+Use the constructor that owns {{model}}: a Data.taggedEnum variant constructor or the Schema-owned .make or variant constructor. Do not hand-write _tag or duplicate a Schema model with Data.
 
 ## prefer-inferred-return-types
 

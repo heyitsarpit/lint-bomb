@@ -70,7 +70,6 @@ import { noUnjustifiedEffectTryPromiseRule } from "./rules/effect/no-unjustified
 import { noUnmanagedEffectScopeRule } from "./rules/effect/no-unmanaged-effect-scope.ts";
 import { noUnsafeFiberMethodsRule } from "./rules/effect/no-unsafe-fiber-methods.ts";
 import { noUnwrappedPromiseInEffectCoreRule } from "./rules/effect/no-unwrapped-promise-in-effect-core.ts";
-import { noParallelDiagnosticErrorsRule } from "./rules/flow-state/no-parallel-diagnostic-errors.ts";
 
 /** Generic Oxlint rules that reject low-evidence and low-signal implementation patterns. */
 const lintBombPlugin = eslintCompatPlugin({
@@ -141,7 +140,6 @@ const lintBombPlugin = eslintCompatPlugin({
 		"no-unknown": noUnknownRule,
 		"no-unwrapped-promise-in-effect-core": noUnwrappedPromiseInEffectCoreRule,
 		"no-unsafe-fiber-methods": noUnsafeFiberMethodsRule,
-		"no-parallel-diagnostic-errors": noParallelDiagnosticErrorsRule,
 		"no-widen-then-assert": noWidenThenAssertRule,
 		"require-safety-comment-for-type-assertion": requireSafetyCommentForTypeAssertionRule,
 		"use-consistent-type-definitions": useConsistentTypeDefinitionsRule,

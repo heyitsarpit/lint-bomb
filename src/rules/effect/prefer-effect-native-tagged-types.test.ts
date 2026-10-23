@@ -201,3 +201,82 @@ tester.run("prefer-effect-native-tagged-types", preferEffectNativeTaggedTypesRul
 		},
 	],
 });
+
+tester.run("effect-owned-tagged-construction", preferEffectNativeTaggedTypesRule, {
+	valid: [
+		'import { Data } from "effect"; type Phase = Data.TaggedEnum<{ Ready: { value: number }; Done: {} }>; const Phase = Data.taggedEnum<Phase>(); const state: Phase = Phase.Ready({ value: 1 });',
+		'type Wire = { _tag: "Ready"; value: number }; const value: Wire = { _tag: "Ready", value: 1 };',
+		'import { Schema } from "effect"; const Phase = Schema.TaggedStruct("Ready", {}); const wire: typeof Phase.Encoded = { _tag: "Ready" };',
+		'namespace Data { export type TaggedEnum<T> = T; } type Phase = Data.TaggedEnum<{ _tag: "Ready" }>; const value: Phase = { _tag: "Ready" };',
+		'import { Data } from "effect"; type Phase = Data.TaggedEnum<{ Ready: {} }>; function make<Phase>() { const value = { _tag: "Ready" } as Phase; }',
+		'import { Data, Match } from "effect"; type Phase = Data.TaggedEnum<{ Ready: {} }>; const matcher = Match.when(({ _tag: "Ready" } satisfies Phase), () => true);',
+		{
+			filename: "/project/src/wire.ts",
+			options: [{ excludedFiles: ["/project/src/wire.ts"] }],
+			code: 'import { Data } from "effect"; type Phase = Data.TaggedEnum<{ Ready: {} }>; const wire: Phase = { _tag: "Ready" };',
+		},
+	],
+	invalid: [
+		{
+			code: 'import { Data } from "effect"; type Phase = Data.TaggedEnum<{ Ready: { value: number }; Done: {} }>; const Phase = Data.taggedEnum<Phase>(); const state: Phase = { _tag: "Ready", value: 1 };',
+			errors: [{ messageId: "construction" }],
+		},
+		{
+			code: 'import type * as D from "effect/Data"; type Phase = D.TaggedEnum<{ Ready: {} }>; const state = { ["_tag"]: "Ready" } satisfies Phase;',
+			errors: [{ messageId: "construction" }],
+		},
+		{
+			code: 'import { Data } from "effect"; type Phase = Data.TaggedEnum<{ Ready: {} }>; function state(): Phase { return { _tag: "Ready" }; }',
+			errors: [{ messageId: "construction" }],
+		},
+		{
+			code: 'import { Data } from "effect"; type Phase = Data.TaggedEnum<{ Ready: {} }>; let state: Phase; state = { _tag: "Ready" };',
+			errors: [{ messageId: "construction" }],
+		},
+		{
+			code: 'import { Schema } from "effect"; const Phase = Schema.TaggedStruct("Ready", {}); type State = typeof Phase.Type; const value: State = { _tag: "Ready" };',
+			errors: [{ messageId: "construction" }],
+		},
+		{
+			code: 'import { Schema } from "effect"; const Phase = Schema.TaggedStruct("Ready", {}); type State = Schema.Schema.Type<typeof Phase>; const value: State = { _tag: "Ready" };',
+			errors: [{ messageId: "construction" }],
+		},
+	],
+});
+
+tester.run("tagged-construction-boundaries", preferEffectNativeTaggedTypesRule, {
+	valid: [
+		'import { Data, Match } from "effect"; type Phase = Data.TaggedEnum<{ Ready: {} }>; const matcher = Match.when({ nested: ({ _tag: "Ready" } satisfies Phase) }, () => true);',
+		'import { Schema } from "effect"; let Phase = Schema.TaggedStruct("Ready", {}); Phase = alternate; const value: typeof Phase.Type = { _tag: "Ready" };',
+		'import { Data } from "effect"; type Phase = Data.TaggedEnum<{ Ready: {} }>; function build() { type Phase = { _tag: "Ready" }; const value: Phase = { _tag: "Ready" }; }',
+		'import { Schema } from "effect"; const Phase = { Type: { _tag: "Ready" } }; const value: typeof Phase.Type = { _tag: "Ready" };',
+		'import { Data } from "effect"; type Phase = Data.TaggedEnum<{ Ready: {} }>; const _tag = Symbol(); const value: Phase = { [_tag]: "Ready" };',
+	],
+	invalid: [
+		{
+			code: 'import * as E from "effect"; type Phase = E.Data.TaggedEnum<{ Ready: {} }>; const value: Phase = { _tag: "Ready" };',
+			errors: [{ messageId: "construction" }],
+		},
+		{
+			code: 'import type { TaggedEnum } from "effect/Data"; type Phase = TaggedEnum<{ Ready: {} }>; const value: Phase = { _tag: "Ready" };',
+			errors: [{ messageId: "construction" }],
+		},
+		{
+			code: 'import { Data, Match } from "effect"; type Phase = Data.TaggedEnum<{ Ready: {} }>; const matcher = Match.when("Ready", (): Phase => ({ _tag: "Ready" }));',
+			errors: [{ messageId: "construction" }],
+		},
+	],
+});
+
+tester.run("tagged-constructor-inputs", preferEffectNativeTaggedTypesRule, {
+	valid: [
+		'import { Schema } from "effect"; const Phase = Schema.TaggedStruct("Ready", {}); const state = Phase.make(({ _tag: "Ready" } satisfies typeof Phase.Type));',
+		'import { Data } from "effect"; type Phase = Data.TaggedEnum<{ Ready: { value: number } }>; const Phase = Data.taggedEnum<Phase>(); const state = Phase.Ready(({ _tag: "Ready", value: 1 } as Phase));',
+	],
+	invalid: [
+		{
+			code: 'import { Data } from "effect"; type Phase = Data.TaggedEnum<{ Ready: {} }>; const unrelated = { make: (value: Phase) => value }; const state = unrelated.make(({ _tag: "Ready" } satisfies Phase));',
+			errors: [{ messageId: "construction" }],
+		},
+	],
+});

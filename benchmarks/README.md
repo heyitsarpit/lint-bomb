@@ -1,7 +1,7 @@
 # Lint-bomb performance benchmark
 
 This benchmark measures the pinned Oxlint 1.81.0 JavaScript plugin pipeline.
-It runs all 71 rules separately and together, records diagnostic counts and
+It runs all registered public rules separately and together, records diagnostic counts and
 identities, and measures CLI startup with and without the plugin.
 
 ## Reproduce
@@ -46,7 +46,10 @@ matching copies, runs the focused pair and all-rule configuration, and fails if
 diagnostic counts or identities differ. Generated files and build output stay
 outside the repo.
 
-## Latest measurements after five correctness rounds
+## Recorded measurements after five correctness rounds
+
+These results include the former personal Flow State rule. They precede its extraction;
+the current public plugin contains 70 rules.
 
 [latest.json](./latest.json) records the latest rebuilt plugin on the identical
 177-file corpus below: one warmup, five trials, one Oxlint thread, Apple M4 Pro.

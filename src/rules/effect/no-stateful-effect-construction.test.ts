@@ -174,3 +174,61 @@ tester.run("no-stateful-effect-construction", noStatefulEffectConstructionRule, 
     },
   ],
 });
+
+tester.run("resource-acquisition-construction", noStatefulEffectConstructionRule, {
+  valid: [
+    'import { Effect } from "effect"; const resource = Effect.acquireRelease(Effect.sync(() => new Socket()), close);',
+    'import { Effect } from "effect"; const resource = Effect.acquireRelease(Effect.try({ try: () => open(), catch: error => error }), close);',
+    'import { Effect } from "effect"; const resource = Effect.acquireRelease(Effect.sync(() => { const socket = new Socket(); return socket; }), close);',
+    'import { Effect } from "effect"; const own = (handle: Socket) => Effect.acquireRelease(Effect.succeed(handle), close);',
+    'import { Effect } from "effect"; const resource = Effect.acquireRelease(Effect.succeed(1), close);',
+    'import { Effect } from "effect"; const lazy = Effect.sync(open); const resource = Effect.acquireRelease(Effect.succeed(lazy), close);',
+    "const Effect = custom; const resource = Effect.acquireRelease(Effect.succeed(new Socket()), close);",
+    {
+      filename: "/project/resource.test.ts",
+      code: 'import { Effect } from "effect"; const resource = Effect.acquireRelease(Effect.succeed(new Socket()), close);',
+    },
+  ],
+  invalid: [
+    {
+      code: 'import { Effect } from "effect"; const resource = Effect.acquireRelease(Effect.succeed(new Socket()), close);',
+      errors: [{ messageId: "acquisition" }],
+    },
+    {
+      code: 'import { Effect } from "effect"; const socket = new Socket(); const resource = Effect.acquireRelease(Effect.succeed(socket), close);',
+      errors: [{ messageId: "acquisition" }],
+    },
+    {
+      code: 'import { Effect as E } from "effect"; const socket = open(); const alias = socket; const resource = E.acquireRelease(E.sync(() => alias), close);',
+      errors: [{ messageId: "acquisition" }],
+    },
+    {
+      code: 'import { Effect } from "effect"; const socket = open(); const resource = Effect.acquireRelease(Effect.sync(() => { return socket; }), close);',
+      errors: [{ messageId: "acquisition" }],
+    },
+    {
+      code: 'import { acquireRelease, succeed } from "effect/Effect"; const resource = acquireRelease(succeed(open()), close);',
+      errors: [{ messageId: "acquisition" }],
+    },
+    {
+      code: 'import { Effect } from "effect"; const resource = Effect.acquireUseRelease(Effect.succeed(new Socket()), use, close);',
+      errors: [{ messageId: "acquisition" }],
+    },
+  ],
+});
+
+tester.run("resource-acquisition-controls", noStatefulEffectConstructionRule, {
+  valid: [
+    'import { acquireRelease, succeed, sync } from "effect/Effect"; const lazy = sync(open); const resource = acquireRelease(succeed(lazy), close);',
+    'import { Effect } from "effect"; let handle = new Socket(); handle = passed; const resource = Effect.acquireRelease(Effect.succeed(handle), close);',
+    'import { Effect } from "effect"; const handle = external; const resource = Effect.acquireRelease(Effect.sync(() => handle), close);',
+    'import { Effect } from "effect"; const resource = Effect.acquireRelease(Effect.sync(() => open()), close);',
+    'import { Effect } from "effect"; function own(handle: Socket) { return Effect.acquireRelease(Effect.sync(() => handle), close); }',
+  ],
+  invalid: [
+    {
+      code: 'import { Effect } from "effect"; const resource = Effect.acquireRelease(Effect.succeed(open()), close);',
+      errors: [{ messageId: "acquisition" }],
+    },
+  ],
+});

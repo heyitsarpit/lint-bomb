@@ -20,7 +20,6 @@ import "../src/rules/effect/no-unjustified-effect-try-promise.test.ts";
 import "../src/rules/effect/no-unmanaged-effect-scope.test.ts";
 import "../src/rules/effect/no-unsafe-fiber-methods.test.ts";
 import "../src/rules/effect/no-unwrapped-promise-in-effect-core.test.ts";
-import "../src/rules/flow-state/no-parallel-diagnostic-errors.test.ts";
 import "../src/rules/typescript/no-anonymous-default-export.test.ts";
 import "../src/rules/typescript/no-array-from-then-map.test.ts";
 import "../src/rules/typescript/no-bivariant-callback.test.ts";

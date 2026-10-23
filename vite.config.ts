@@ -70,7 +70,7 @@ export default defineConfig({
         },
       ],
     },
-    ignorePatterns: ["dist/**", "src/**", "benchmarks/**", "proposals/**", "test/**"],
+    ignorePatterns: ["dist/**", "src/**", "personal/**", "benchmarks/**", "test/**"],
   },
   test: {
     include: ["examples/**/*.test.ts"],

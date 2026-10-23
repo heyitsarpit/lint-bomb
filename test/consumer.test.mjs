@@ -58,6 +58,9 @@ try {
   const { default: installedPlugin } = await import(
     pathToFileURL(join(installedPackage, "dist/index.js")).href
   );
+  assert.equal(Object.keys(installedPlugin.rules).length, 70);
+  assert.equal("no-parallel-diagnostic-errors" in installedPlugin.rules, false);
+  assert.equal(existsSync(join(installedPackage, "personal")), false);
   const sections = new Map(
     [...rulesReference.matchAll(/^## ([^\n]+)\n([\s\S]*?)(?=^## |$(?![\s\S]))/gm)].map((match) => [
       match[1],
@@ -444,6 +447,49 @@ export const Projection = Data.taggedEnum<Projection>();
     0,
     correctedPolicies.output,
   );
+  const constructionFile = join(application, "construction.ts");
+  const constructionSource = `import { Data, Effect } from "effect";
+type Phase = Data.TaggedEnum<{ Ready: { value: number }; Done: {} }>;
+const Phase = Data.taggedEnum<Phase>();
+const state: Phase = { _tag: "Ready", value: 1 };
+const resource = Effect.acquireRelease(Effect.succeed(new Map()), () => Effect.void);
+`;
+  writeFileSync(constructionFile, constructionSource);
+  writeFileSync(
+    config,
+    JSON.stringify({
+      jsPlugins: [{ name: "lint-bomb", specifier: "lint-bomb" }],
+      rules: {
+        "lint-bomb/prefer-effect-native-tagged-types": "error",
+        "lint-bomb/no-stateful-effect-construction": "error",
+      },
+    }),
+  );
+  const construction = run(
+    process.execPath,
+    [oxlint, "--config", config, "--format=json", constructionFile],
+    consumerRoot,
+  );
+  assert.equal(construction.status, 1, construction.output);
+  assert.deepEqual(
+    JSON.parse(construction.stdout)
+      .diagnostics.filter((diagnostic) => diagnostic.code?.startsWith("lint-bomb("))
+      .map((diagnostic) => diagnostic.code)
+      .sort(),
+    ["lint-bomb(no-stateful-effect-construction)", "lint-bomb(prefer-effect-native-tagged-types)"],
+  );
+  writeFileSync(
+    constructionFile,
+    constructionSource
+      .replace('{ _tag: "Ready", value: 1 }', "Phase.Ready({ value: 1 })")
+      .replace("Effect.succeed(new Map())", "Effect.sync(() => new Map())"),
+  );
+  const correctedConstruction = run(
+    process.execPath,
+    [oxlint, "--config", config, "--format=json", constructionFile],
+    consumerRoot,
+  );
+  assert.equal(correctedConstruction.status, 0, correctedConstruction.output);
   console.log(
     "installed package smoke passed: diagnostics, autofix, directory overrides, required boundaries, and accepted prescription policies",
   );

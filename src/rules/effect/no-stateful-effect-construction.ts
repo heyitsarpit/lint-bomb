@@ -588,6 +588,96 @@ function eagerCallbackNodes(sourceCode: SourceCode, callback: FunctionNode): Set
   return nodes;
 }
 
+function eagerResourceExpression(
+  sourceCode: SourceCode,
+  expression: ESTree.Expression,
+  deferredBody: FunctionNode | null = null,
+  seen = new Set<Variable>(),
+): boolean {
+  const value = unwrapExpression(expression);
+  if (value.type === "Identifier") {
+    const variable = resolveVariable(sourceCode, value);
+    if (
+      variable === null ||
+      seen.has(variable) ||
+      variable.defs.length !== 1 ||
+      variable.references.some((reference) => reference.isWrite() && !reference.init)
+    )
+      return false;
+    const definition = variable.defs[0];
+    if (
+      definition?.type !== "Variable" ||
+      definition.parent?.type !== "VariableDeclaration" ||
+      definition.parent.kind !== "const" ||
+      definition.node.type !== "VariableDeclarator" ||
+      definition.node.init === null
+    )
+      return false;
+    if (deferredBody !== null) {
+      let parent: ESTree.Node | null = definition.node;
+      while (parent !== null) {
+        if (parent === deferredBody) return false;
+        parent = parent.parent;
+      }
+    }
+    return eagerResourceExpression(
+      sourceCode,
+      definition.node.init,
+      deferredBody,
+      new Set([...seen, variable]),
+    );
+  }
+  return (
+    value.type === "NewExpression" ||
+    (value.type === "CallExpression" &&
+      !isEffectCall(sourceCode, value) &&
+      importedEffectFunctionName(
+        sourceCode,
+        value.callee,
+        new Set(["Effect"]),
+        effectConstructors,
+      ) === null)
+  );
+}
+
+function hasEagerAcquire(sourceCode: SourceCode, node: ESTree.CallExpression): boolean {
+  if (
+    importedEffectFunctionName(
+      sourceCode,
+      node.callee,
+      new Set(["Effect"]),
+      new Set(["acquireRelease", "acquireUseRelease"]),
+    ) === null
+  )
+    return false;
+  const acquire = node.arguments[0];
+  if (acquire === undefined || acquire.type === "SpreadElement") return false;
+  const value = unwrapExpression(acquire);
+  if (value.type !== "CallExpression") return false;
+  const method = importedEffectFunctionName(
+    sourceCode,
+    value.callee,
+    new Set(["Effect"]),
+    new Set(["succeed", "sync"]),
+  );
+  const argument = value.arguments[0];
+  if (method === null || argument === undefined || argument.type === "SpreadElement") return false;
+  if (method === "succeed") return eagerResourceExpression(sourceCode, argument);
+  const body = unwrapExpression(argument);
+  if (
+    (body.type !== "ArrowFunctionExpression" && body.type !== "FunctionExpression") ||
+    body.body === null
+  )
+    return false;
+  const returned =
+    body.body.type === "BlockStatement"
+      ? body.body.body.length === 1 && body.body.body[0]?.type === "ReturnStatement"
+        ? body.body.body[0].argument
+        : null
+      : body.body;
+  return returned?.type === "Identifier" && eagerResourceExpression(sourceCode, returned, body);
+}
+
 /** Warn on direct captured writes and recognized native collection mutations before execution. */
 export const noStatefulEffectConstructionRule = defineRule({
   meta: {
@@ -597,6 +687,7 @@ export const noStatefulEffectConstructionRule = defineRule({
         "Warn on captured writes and directly recognized native collection mutations made while constructing an Effect-returning function.",
     },
     messages: {
+      acquisition: "Review this resource-producing expression evaluated before acquisition. Construct the resource inside the acquire Effect: Effect.sync for nonthrowing synchronous creation, Effect.try for throwing creation, or Effect.tryPromise for Promise interop. Keep intentional ownership transfers explicit; moving an existing handle into a thunk does not create it lazily.",
       construction:
         "Review this captured-state write during Effect construction. For execution-time mutation, use the owner's Effect-native operation, Effect.sync for a synchronous operation, or an executed Effect.gen/Effect.fn generator. Use Effect.suspend for an Effect-producing factory. Keep fresh local builders plain and do not wrap already-lazy constructors such as Deferred.make or Scope.make. Mutable initial values must be allocated in the intended execution or Layer lifetime.",
     },
@@ -656,6 +747,7 @@ export const noStatefulEffectConstructionRule = defineRule({
       },
       CallExpression(node: ESTree.CallExpression) {
         if (isTestFile(context.filename)) return;
+        if (hasEagerAcquire(context.sourceCode, node)) context.report({ node, messageId: "acquisition" });
         const state = functions.at(-1);
         if (
           state !== undefined &&

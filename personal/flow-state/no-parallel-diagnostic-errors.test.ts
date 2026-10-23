@@ -1,4 +1,4 @@
-import { createRuleTester } from "../../shared/test/rule-tester.ts";
+import { createRuleTester } from "../../src/shared/test/rule-tester.ts";
 import { noParallelDiagnosticErrorsRule } from "./no-parallel-diagnostic-errors.ts";
 
 const tester = createRuleTester("no-parallel-diagnostic-errors");

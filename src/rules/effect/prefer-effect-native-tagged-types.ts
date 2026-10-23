@@ -1,6 +1,11 @@
 import { defineRule } from "@oxlint/plugins";
 
-import type { ESTree } from "@oxlint/plugins";
+import type { ESTree, SourceCode } from "@oxlint/plugins";
+
+import { resolveVariable } from "../../shared/scope.ts";
+import { createTypeEnvironment, isShadowedByTypeParameter, resolveTypeAlias } from "../../shared/dictionary-types.ts";
+import { importedEffectFunctionName, isImportedFromEffect } from "../../shared/effect/effect-import.ts";
+import { memberName, unwrapExpression } from "../../shared/effect/effect-call.ts";
 
 import { configuredPath, isPathWithin } from "../../shared/module-path.ts";
 
@@ -139,7 +144,7 @@ function typeLiteralMembers(
 }
 
 function propertyName(node: TypeNode): string | null {
-	if (node.type !== "TSPropertySignature") return null;
+	if (node.type !== "TSPropertySignature" && node.type !== "Property") return null;
 	const key = (node as TypeNode & { key: TypeNode }).key;
 	if (key.type === "Identifier" && !(node as ESTree.TSPropertySignature).computed) {
 		return (key as TypeNode & { name: string }).name;
@@ -147,6 +152,10 @@ function propertyName(node: TypeNode): string | null {
 	if (key.type === "Literal") {
 		const value = (key as TypeNode & { value: unknown }).value;
 		return typeof value === "string" ? value : null;
+	}
+	if (key.type === "TemplateLiteral") {
+		const template = key as ESTree.TemplateLiteral;
+		return template.expressions.length === 0 ? template.quasis[0]?.value.cooked ?? null : null;
 	}
 	return null;
 }
@@ -270,6 +279,202 @@ function isConfiguredModelFile(
 	return included && !excludedFiles.some(matchesFile);
 }
 
+function literalValueTag(node: ESTree.ObjectExpression): string | null {
+	for (const property of node.properties) {
+		if (property.type !== "Property" || propertyName(property as TypeNode) !== "_tag") continue;
+		const value = unwrapExpression(property.value);
+		if (value.type === "Literal" && typeof value.value === "string") return value.value;
+	}
+	return null;
+}
+
+function modelFactory(
+	sourceCode: SourceCode,
+	expression: ESTree.Expression,
+): "Data" | "Schema" | null {
+	const value = unwrapExpression(expression);
+	if (value.type !== "Identifier") return null;
+	const variable = resolveVariable(sourceCode, value);
+	if (
+		variable === null ||
+		variable.references.some((reference) => reference.isWrite() && !reference.init)
+	)
+		return null;
+	const definitions = variable.defs.filter((definition) => definition.type === "Variable");
+	if (definitions.length !== 1) return null;
+	const definition = definitions[0];
+	if (
+		definition?.node.type !== "VariableDeclarator" ||
+		definition.node.init === null ||
+		definition.parent?.type !== "VariableDeclaration" ||
+		definition.parent.kind !== "const"
+	)
+		return null;
+	const factory = unwrapExpression(definition.node.init);
+	if (factory.type !== "CallExpression") return null;
+	if (
+		importedEffectFunctionName(
+			sourceCode,
+			factory.callee,
+			new Set(["Data"]),
+			new Set(["taggedEnum"]),
+		) !== null
+	)
+		return "Data";
+	return importedEffectFunctionName(
+		sourceCode,
+		factory.callee,
+		new Set(["Schema"]),
+		new Set(["Struct", "TaggedStruct", "TaggedUnion", "Union"]),
+	) !== null
+		? "Schema"
+		: null;
+}
+
+function isConstructorInput(node: ESTree.ObjectExpression, sourceCode: SourceCode): boolean {
+	let current: ESTree.Node = node;
+	while (
+		current.parent !== null &&
+		[
+			"ParenthesizedExpression",
+			"TSAsExpression",
+			"TSTypeAssertion",
+			"TSSatisfiesExpression",
+		].includes(current.parent.type)
+	)
+		current = current.parent;
+	const parent = current.parent;
+	if (parent?.type !== "CallExpression" || parent.arguments[0] !== current) return false;
+	const callee = unwrapExpression(parent.callee);
+	if (callee.type !== "MemberExpression") return false;
+	let owner = unwrapExpression(callee.object);
+	while (owner.type === "MemberExpression") owner = unwrapExpression(owner.object);
+	const factory = modelFactory(sourceCode, owner);
+	return factory === "Schema"
+		? memberName(callee) === "make"
+		: factory === "Data" && memberName(callee) === literalValueTag(node);
+}
+
+function constructionType(
+	node: ESTree.ObjectExpression,
+	sourceCode: SourceCode,
+): ESTree.TSType | null {
+	let current: ESTree.Node = node;
+	while (current.parent?.type === "ParenthesizedExpression") current = current.parent;
+	const parent = current.parent;
+	if (
+		parent.type === "TSAsExpression" ||
+		parent.type === "TSTypeAssertion" ||
+		parent.type === "TSSatisfiesExpression"
+	)
+		return parent.typeAnnotation;
+	if (parent.type === "VariableDeclarator" && parent.id.type === "Identifier")
+		return parent.id.typeAnnotation?.typeAnnotation ?? null;
+	if (
+		parent.type === "AssignmentExpression" &&
+		parent.right === current &&
+		parent.left.type === "Identifier"
+	) {
+		const variable = resolveVariable(sourceCode, parent.left);
+		for (const definition of variable?.defs ?? []) {
+			if (definition.node.type === "VariableDeclarator" && definition.node.id.type === "Identifier")
+				return definition.node.id.typeAnnotation?.typeAnnotation ?? null;
+		}
+	}
+	if (
+		parent.type === "ReturnStatement" ||
+		(parent.type === "ArrowFunctionExpression" && parent.body === current)
+	) {
+		let owner: ESTree.Node | null = parent;
+		while (owner !== null) {
+			if (
+				owner.type === "FunctionDeclaration" ||
+				owner.type === "FunctionExpression" ||
+				owner.type === "ArrowFunctionExpression"
+			)
+				return owner.returnType?.typeAnnotation ?? null;
+			owner = owner.parent;
+		}
+	}
+	return null;
+}
+
+function ownedTaggedType(
+	sourceCode: SourceCode,
+	type: ESTree.TSType,
+	seen = new Set<ESTree.Node>(),
+): boolean {
+	if (seen.has(type)) return false;
+	seen.add(type);
+	if (type.type === "TSParenthesizedType")
+		return ownedTaggedType(sourceCode, type.typeAnnotation, seen);
+	if (type.type === "TSTypeQuery") {
+		const name = type.exprName;
+		if (
+			name.type !== "TSQualifiedName" ||
+			name.right.name !== "Type" ||
+			name.left.type !== "Identifier"
+		)
+			return false;
+		return modelFactory(sourceCode, name.left) === "Schema";
+	}
+	if (type.type !== "TSTypeReference") return false;
+	const name = type.typeName;
+	if (name.type === "TSQualifiedName") {
+		if (name.right.name === "TaggedEnum") {
+			const data =
+				name.left.type === "TSQualifiedName" && name.left.right.name === "Data"
+					? name.left.left
+					: name.left;
+			return (
+				data.type === "Identifier" && isImportedFromEffect(sourceCode, data, new Set(["Data"]))
+			);
+		}
+		const schema =
+			name.left.type === "TSQualifiedName" && name.left.right.name === "Schema"
+				? name.left.left
+				: name.left;
+		return (
+			name.right.name === "Type" &&
+			schema.type === "Identifier" &&
+			isImportedFromEffect(sourceCode, schema, new Set(["Schema"]))
+		);
+	}
+	if (name.type !== "Identifier" || isShadowedByTypeParameter(name.name, type)) return false;
+	if (
+		importedEffectFunctionName(sourceCode, name, new Set(["Data"]), new Set(["TaggedEnum"])) !==
+		null
+	)
+		return true;
+	const alias = resolveTypeAlias(type, createTypeEnvironment(sourceCode.ast));
+	return alias !== null && ownedTaggedType(sourceCode, alias.typeAnnotation, seen);
+}
+
+function isTypedMatchPattern(node: ESTree.ObjectExpression, sourceCode: SourceCode): boolean {
+	let current: ESTree.Node = node;
+	while (current.parent !== null) {
+		const parent: ESTree.Node = current.parent;
+		if (
+			parent.type === "FunctionDeclaration" ||
+			parent.type === "FunctionExpression" ||
+			parent.type === "ArrowFunctionExpression"
+		)
+			return false;
+		if (parent.type === "CallExpression")
+			return (
+				parent.arguments[0] === current &&
+				importedEffectFunctionName(
+					sourceCode,
+					parent.callee,
+					new Set(["Match"]),
+					new Set(["when", "not"]),
+				) !== null
+			);
+		current = parent;
+	}
+	return false;
+}
+
 /** Prefer native Effect data types for explicitly audited hand-written tagged aliases. */
 export const preferEffectNativeTaggedTypesRule = defineRule({
 	meta: {
@@ -279,6 +484,7 @@ export const preferEffectNativeTaggedTypesRule = defineRule({
 				"Suggest Effect Result or Data.TaggedEnum for configured hand-written tagged type aliases.",
 		},
 		messages: {
+			construction: "Use the constructor that owns {{model}}: a Data.taggedEnum variant constructor or the Schema-owned .make or variant constructor. Do not hand-write _tag or duplicate a Schema model with Data.",
 			result:
 				"{{name}} hand-writes success and failure alternatives. Use Result.Result<Success, Failure> for a pure outcome, or Exit for a complete Effect outcome. If this is an admitted or encoded contract, let Schema own its variants.",
 			taggedEnum:
@@ -301,8 +507,10 @@ export const preferEffectNativeTaggedTypesRule = defineRule({
 		const aliases = new Map<string, ESTree.TSTypeAliasDeclaration>();
 		let configuredModelFile = false;
 		let allowBuiltinReadonly = true;
+		let excludeConstruction = false;
 		return {
 			Program() {
+				excludeConstruction = (context.options?.[0] as RuleOptions[0] | undefined)?.excludedFiles?.some(file => configuredPath(context.filename, context.cwd) === configuredPath(file, context.cwd)) ?? false;
 				aliases.clear();
 				configuredModelFile = isConfiguredModelFile(
 					context.filename,
@@ -312,6 +520,17 @@ export const preferEffectNativeTaggedTypesRule = defineRule({
 				allowBuiltinReadonly =
 					!configuredModelFile ||
 					!declaresTopLevelTypeName(context.sourceCode.ast.body as TypeNode[], "Readonly");
+			},
+			ObjectExpression(node: ESTree.ObjectExpression) {
+				if (excludeConstruction || literalValueTag(node) === null) return;
+				const type = constructionType(node, context.sourceCode);
+				if (type === null || !ownedTaggedType(context.sourceCode, type)) return;
+				if (isTypedMatchPattern(node, context.sourceCode) || isConstructorInput(node, context.sourceCode)) return;
+				context.report({
+					node,
+					messageId: "construction",
+					data: { model: context.sourceCode.getText(type) },
+				});
 			},
 			TSTypeAliasDeclaration(node: ESTree.TSTypeAliasDeclaration) {
 				if (!isTopLevelAlias(node)) return;
