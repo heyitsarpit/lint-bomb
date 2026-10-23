@@ -2,16 +2,20 @@ import { defineRule } from "@oxlint/plugins";
 
 import type { ESTree } from "@oxlint/plugins";
 
-function isReadonlyReference(type: ESTree.TSTypeReference): boolean {
-	return type.typeName.type === "Identifier" && type.typeName.name === "Readonly";
+import { resolveVariable } from "../../shared/scope.ts";
+
+function isReadonlyReference(sourceCode: Parameters<typeof resolveVariable>[0], type: ESTree.TSTypeReference): boolean {
+	if (type.typeName.type !== "Identifier" || type.typeName.name !== "Readonly") return false;
+	const variable = resolveVariable(sourceCode, type.typeName);
+	return variable === null || variable.defs.length === 0;
 }
 
 function unwrapParentheses(type: ESTree.TSType): ESTree.TSType {
 	return type.type === "TSParenthesizedType" ? unwrapParentheses(type.typeAnnotation) : type;
 }
 
-function isRedundantReadonly(type: ESTree.TSType): boolean {
-	if (type.type !== "TSTypeReference" || !isReadonlyReference(type)) return false;
+function isRedundantReadonly(sourceCode: Parameters<typeof resolveVariable>[0], type: ESTree.TSType): boolean {
+	if (type.type !== "TSTypeReference" || !isReadonlyReference(sourceCode, type)) return false;
 	const typeArguments = type.typeArguments;
 	if (typeArguments === null || typeArguments === undefined || typeArguments.params.length !== 1) {
 		return false;
@@ -43,7 +47,7 @@ export const noRedundantReadonlyWrapperRule = defineRule({
 	createOnce(context) {
 		return {
 			TSTypeReference(node: ESTree.TSTypeReference) {
-				if (isRedundantReadonly(node)) context.report({ node, messageId: "redundant" });
+				if (isRedundantReadonly(context.sourceCode, node)) context.report({ node, messageId: "redundant" });
 			},
 		};
 	},

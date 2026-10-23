@@ -44,8 +44,12 @@ function isTypeParameterPosition(node: ESTree.TSUnknownKeyword): boolean {
 	while (current !== null) {
 		if (current.type === "TSTypeParameter") {
 			return (
-				(current.constraint !== null && current.constraint !== undefined && isWithin(node, current.constraint)) ||
-				(current.default !== null && current.default !== undefined && isWithin(node, current.default))
+				(current.constraint !== null &&
+					current.constraint !== undefined &&
+					isWithin(node, current.constraint)) ||
+				(current.default !== null &&
+					current.default !== undefined &&
+					isWithin(node, current.default))
 			);
 		}
 		if (current.type === "Program") return false;
@@ -54,7 +58,10 @@ function isTypeParameterPosition(node: ESTree.TSUnknownKeyword): boolean {
 	return false;
 }
 
-function isSchemaBoundaryTypeArgument(sourceCode: SourceCode, node: ESTree.TSUnknownKeyword): boolean {
+function isSchemaBoundaryTypeArgument(
+	sourceCode: SourceCode,
+	node: ESTree.TSUnknownKeyword,
+): boolean {
 	let current: ESTree.Node | null = node.parent;
 	while (current !== null) {
 		if (current.type === "TSTypeParameterInstantiation") {
@@ -97,7 +104,11 @@ function isErasedFunctionType(node: ESTree.TSUnknownKeyword): boolean {
 	let current: ESTree.Node | null = node.parent;
 	while (current !== null) {
 		if (current.type === "TSFunctionType") {
-			if (current.params.some((parameter) => parameter.type === "RestElement" && isWithin(node, parameter))) {
+			if (
+				current.params.some(
+					(parameter) => parameter.type === "RestElement" && isWithin(node, parameter),
+				)
+			) {
 				return true;
 			}
 			return (
@@ -132,8 +143,20 @@ function parameterIdentifier(parameter: ESTree.ParamPattern): ESTree.BindingIden
 	return parameter.type === "Identifier" ? parameter : null;
 }
 
-function isDecoderCall(sourceCode: SourceCode, node: ESTree.CallExpression, parameter: string): boolean {
-	if (!node.arguments.some((argument) => argument.type === "Identifier" && argument.name === parameter)) {
+function isDecoderCall(
+	sourceCode: SourceCode,
+	node: ESTree.CallExpression,
+	parameter: Variable,
+): boolean {
+	if (
+		!node.arguments.some(
+			(argument) => {
+				if (argument.type === "SpreadElement") return false;
+				const value = unwrapExpression(argument);
+				return value.type === "Identifier" && resolveVariable(sourceCode, value) === parameter;
+			},
+		)
+	) {
 		return false;
 	}
 
@@ -147,12 +170,24 @@ function isDecoderCall(sourceCode: SourceCode, node: ESTree.CallExpression, para
 	);
 }
 
-function containsDecoderCall(sourceCode: SourceCode, node: ESTree.Node, parameter: string): boolean {
+function containsDecoderCall(
+	sourceCode: SourceCode,
+	node: ESTree.Node,
+	parameter: Variable,
+): boolean {
 	if (node.type === "CallExpression" && isDecoderCall(sourceCode, node, parameter)) return true;
 	for (const [key, value] of Object.entries(node)) {
-		if (key === "parent" || key === "loc" || key === "range" || key === "tokens" || key === "comments") continue;
+		if (
+			key === "parent" ||
+			key === "loc" ||
+			key === "range" ||
+			key === "tokens" ||
+			key === "comments"
+		)
+			continue;
 		if (Array.isArray(value)) {
-			if (value.some((child) => isNode(child) && containsDecoderCall(sourceCode, child, parameter))) return true;
+			if (value.some((child) => isNode(child) && containsDecoderCall(sourceCode, child, parameter)))
+				return true;
 		} else if (isNode(value) && containsDecoderCall(sourceCode, value, parameter)) {
 			return true;
 		}
@@ -171,10 +206,11 @@ function isDirectDecoderParameter(sourceCode: SourceCode, node: ESTree.TSUnknown
 			const parameter = current.params.find((candidate) => isWithin(node, candidate));
 			const identifier = parameter === undefined ? null : parameterIdentifier(parameter);
 			const body = current.body;
+			const variable = identifier === null ? null : resolveVariable(sourceCode, identifier);
 			return (
-				identifier !== null &&
+				variable !== null &&
 				body !== null &&
-				containsDecoderCall(sourceCode, body, identifier.name)
+				containsDecoderCall(sourceCode, body, variable)
 			);
 		}
 		if (current.type === "Program") return false;
@@ -183,23 +219,21 @@ function isDirectDecoderParameter(sourceCode: SourceCode, node: ESTree.TSUnknown
 	return false;
 }
 
-function isTypeGuardParameter(node: ESTree.TSUnknownKeyword): boolean {
+function isTypeGuardParameter(sourceCode: SourceCode, node: ESTree.TSUnknownKeyword): boolean {
 	let current: ESTree.Node | null = node.parent;
 	while (current !== null) {
-		if (
-			current.type === "ArrowFunctionExpression" ||
-			current.type === "FunctionDeclaration" ||
-			current.type === "FunctionExpression"
-		) {
+		if (isAdmissionSignature(current)) {
 			const parameter = current.params.find((candidate) => isWithin(node, candidate));
 			const identifier = parameter === undefined ? null : parameterIdentifier(parameter);
 			const returnType = current.returnType?.typeAnnotation;
-			return (
+			const predicateMatches =
 				identifier !== null &&
 				returnType?.type === "TSTypePredicate" &&
 				returnType.parameterName.type === "Identifier" &&
-				returnType.parameterName.name === identifier.name
-			);
+				(isFunctionLike(current) && current.body !== null
+					? sameParameterBinding(sourceCode, identifier, returnType.parameterName) !== null
+					: returnType.parameterName.name === identifier.name);
+			return predicateMatches;
 		}
 		if (current.type === "Program") return false;
 		current = current.parent;
@@ -208,8 +242,14 @@ function isTypeGuardParameter(node: ESTree.TSUnknownKeyword): boolean {
 }
 
 type FunctionLike = ESTree.ArrowFunctionExpression | ESTree.Function;
+type DeclareFunctionSignature = ESTree.Node & {
+	readonly type: "TSDeclareFunction";
+	readonly params: ESTree.ParamPattern[];
+	readonly returnType: ESTree.TSTypeAnnotation | null;
+};
 type AdmissionSignature =
 	| FunctionLike
+	| DeclareFunctionSignature
 	| ESTree.TSFunctionType
 	| ESTree.TSMethodSignature
 	| ESTree.TSCallSignatureDeclaration;
@@ -228,13 +268,22 @@ function isFunctionLike(node: ESTree.Node): node is FunctionLike {
 	);
 }
 
+function hasRuntimeBody(signature: AdmissionSignature): signature is FunctionLike {
+	return isFunctionLike(signature) && signature.body !== null;
+}
+
 function isAdmissionSignature(node: ESTree.Node): node is AdmissionSignature {
 	return (
 		isFunctionLike(node) ||
+		isDeclareFunctionSignature(node) ||
 		node.type === "TSFunctionType" ||
 		node.type === "TSMethodSignature" ||
 		node.type === "TSCallSignatureDeclaration"
 	);
+}
+
+function isDeclareFunctionSignature(node: ESTree.Node): node is DeclareFunctionSignature {
+	return (node as ESTree.Node & { readonly type: string }).type === "TSDeclareFunction";
 }
 
 function parameterType(parameter: ESTree.ParamPattern): ESTree.Node | null {
@@ -243,7 +292,9 @@ function parameterType(parameter: ESTree.ParamPattern): ESTree.Node | null {
 		return parameter.typeAnnotation?.typeAnnotation ?? parameterType(parameter.argument);
 	}
 	if (parameter.type === "AssignmentPattern") return parameterType(parameter.left);
-	return parameter.type === "Identifier" ? parameter.typeAnnotation?.typeAnnotation ?? null : null;
+	return parameter.type === "Identifier"
+		? (parameter.typeAnnotation?.typeAnnotation ?? null)
+		: null;
 }
 
 function isExplicitAdmissionType(parameter: ESTree.ParamPattern, node: ESTree.Node): boolean {
@@ -260,7 +311,9 @@ function sameParameterBinding(
 	if (parameter.name !== predicateName.name || parameter.name === "this") return null;
 	const parameterVariable = resolveVariable(sourceCode, parameter);
 	const predicateVariable = resolveVariable(sourceCode, predicateName);
-	return parameterVariable !== null && parameterVariable === predicateVariable ? parameterVariable : null;
+	return parameterVariable !== null && parameterVariable === predicateVariable
+		? parameterVariable
+		: null;
 }
 
 function admissionPredicateForType(
@@ -302,7 +355,8 @@ function admissionPredicateForType(
 function singleReturnedExpression(node: AdmissionSignature): ESTree.Expression | null {
 	if (!isFunctionLike(node)) return null;
 	if (node.body === null) return null;
-	if (node.body.type !== "BlockStatement") return node.type === "ArrowFunctionExpression" ? node.body : null;
+	if (node.body.type !== "BlockStatement")
+		return node.type === "ArrowFunctionExpression" ? node.body : null;
 	if (node.body.body.length !== 1) return null;
 	const statement = node.body.body[0];
 	return statement?.type === "ReturnStatement" ? statement.argument : null;
@@ -328,65 +382,71 @@ function stableConstInitializer(
 	return definition.node.init;
 }
 
-function isSchemaIsFactory(
+function schemaIsFactoryArgument(
 	sourceCode: SourceCode,
 	expression: ESTree.Expression,
 	seen: ReadonlySet<Variable> = new Set(),
-): boolean {
+): ESTree.Expression | null {
 	const unwrapped = unwrapExpression(expression);
 	if (unwrapped.type === "CallExpression") {
 		const callee = unwrapExpression(unwrapped.callee);
-		return (
-			!unwrapped.optional &&
+		return !unwrapped.optional &&
 			unwrapped.arguments.length === 1 &&
 			unwrapped.arguments[0]?.type !== "SpreadElement" &&
 			callee.type === "MemberExpression" &&
 			memberName(callee) === "is" &&
 			isImportedFromEffect(sourceCode, callee.object, new Set(["Schema"]))
-		);
+			? (unwrapped.arguments[0] as ESTree.Expression)
+			: null;
 	}
-	if (unwrapped.type !== "Identifier") return false;
+	if (unwrapped.type !== "Identifier") return null;
 	const variable = resolveVariable(sourceCode, unwrapped);
-	if (variable === null || seen.has(variable)) return false;
+	if (variable === null || seen.has(variable)) return null;
 	const initializer = stableConstInitializer(sourceCode, unwrapped);
-	return initializer !== null && isSchemaIsFactory(sourceCode, initializer, new Set([...seen, variable]));
+	return initializer === null
+		? null
+		: schemaIsFactoryArgument(sourceCode, initializer, new Set([...seen, variable]));
 }
 
 function isSchemaIsDelegation(
 	sourceCode: SourceCode,
 	expression: ESTree.Expression,
 	parameterVariable: Variable,
-): boolean {
+): ESTree.Expression | null {
 	const call = unwrapExpression(expression);
-	if (call.type !== "CallExpression" || call.optional || call.arguments.length !== 1) return false;
+	if (call.type !== "CallExpression" || call.optional || call.arguments.length !== 1) return null;
 	const argument = call.arguments[0];
-	if (argument === undefined || argument.type === "SpreadElement") return false;
+	if (argument === undefined || argument.type === "SpreadElement") return null;
 	const input = unwrapExpression(argument);
-	if (
-		input.type !== "Identifier" ||
-		resolveVariable(sourceCode, input) !== parameterVariable
-	) {
-		return false;
+	if (input.type !== "Identifier" || resolveVariable(sourceCode, input) !== parameterVariable) {
+		return null;
 	}
 	const callee = unwrapExpression(call.callee);
-	return (
-		(callee.type === "CallExpression" || callee.type === "Identifier") &&
-		isSchemaIsFactory(sourceCode, callee)
-	);
+	return callee.type === "CallExpression" || callee.type === "Identifier"
+		? schemaIsFactoryArgument(sourceCode, callee)
+		: null;
 }
 
-function isSchemaDelegatedAdmission(sourceCode: SourceCode, admission: AdmissionPredicate): boolean {
+function schemaAssertDelegation(
+	sourceCode: SourceCode,
+	admission: AdmissionPredicate,
+): ESTree.Expression | null {
 	if (admission.predicate.asserts) return isSchemaAssertDelegation(sourceCode, admission);
 	const expression = singleReturnedExpression(admission.function);
-	return expression !== null && isSchemaIsDelegation(sourceCode, expression, admission.parameterVariable);
+	return expression === null
+		? null
+		: isSchemaIsDelegation(sourceCode, expression, admission.parameterVariable);
 }
 
-function isSchemaAssertDelegation(sourceCode: SourceCode, admission: AdmissionPredicate): boolean {
-	if (!isFunctionLike(admission.function)) return false;
+function isSchemaAssertDelegation(
+	sourceCode: SourceCode,
+	admission: AdmissionPredicate,
+): ESTree.Expression | null {
+	if (!isFunctionLike(admission.function)) return null;
 	const body = admission.function.body;
-	if (body === null || body.type !== "BlockStatement" || body.body.length !== 1) return false;
+	if (body === null || body.type !== "BlockStatement" || body.body.length !== 1) return null;
 	const statement = body.body[0];
-	if (statement?.type !== "ExpressionStatement") return false;
+	if (statement?.type !== "ExpressionStatement") return null;
 	const call = unwrapExpression(statement.expression);
 	if (
 		call.type !== "CallExpression" ||
@@ -394,7 +454,7 @@ function isSchemaAssertDelegation(sourceCode: SourceCode, admission: AdmissionPr
 		call.arguments.length !== 2 ||
 		call.arguments.some((argument) => argument.type === "SpreadElement")
 	) {
-		return false;
+		return null;
 	}
 	const callee = unwrapExpression(call.callee);
 	if (
@@ -402,14 +462,143 @@ function isSchemaAssertDelegation(sourceCode: SourceCode, admission: AdmissionPr
 		memberName(callee) !== "asserts" ||
 		!isImportedFromEffect(sourceCode, callee.object, new Set(["Schema"]))
 	) {
-		return false;
+		return null;
 	}
 	const input = call.arguments[1];
-	if (input === undefined || input.type === "SpreadElement") return false;
+	if (input === undefined || input.type === "SpreadElement") return null;
 	const unwrappedInput = unwrapExpression(input);
-	return (
-		unwrappedInput.type === "Identifier" &&
+	return unwrappedInput.type === "Identifier" &&
 		resolveVariable(sourceCode, unwrappedInput) === admission.parameterVariable
+		? (call.arguments[0] as ESTree.Expression)
+		: null;
+}
+
+function qualifiedNamePath(node: ESTree.TSTypeName): {
+	readonly root: ESTree.IdentifierReference;
+	readonly parts: readonly string[];
+} | null {
+	if (node.type === "Identifier") return { root: node, parts: [] };
+	if (node.type !== "TSQualifiedName") return null;
+	const left = qualifiedNamePath(node.left);
+	return left === null ? null : { root: left.root, parts: [...left.parts, node.right.name] };
+}
+
+function schemaTypeImportPath(
+	sourceCode: SourceCode,
+	root: ESTree.IdentifierReference,
+): readonly string[] | null {
+	const variable = resolveVariable(sourceCode, root);
+	if (variable === null) return null;
+	for (const definition of variable.defs) {
+		if (definition.type !== "ImportBinding" || definition.parent?.type !== "ImportDeclaration")
+			continue;
+		const source = definition.parent.source.value;
+		if (!source.startsWith("effect")) continue;
+		if (definition.node.type === "ImportSpecifier") {
+			const imported =
+				definition.node.imported.type === "Identifier"
+					? definition.node.imported.name
+					: definition.node.imported.value;
+			return imported === "Schema" && (source === "effect" || source === "effect/Schema")
+				? ["Schema", "Type"]
+				: null;
+		}
+		if (definition.node.type === "ImportNamespaceSpecifier") {
+			return source === "effect"
+				? ["Schema", "Schema", "Type"]
+				: source === "effect/Schema"
+					? ["Schema", "Type"]
+					: null;
+		}
+	}
+	return null;
+}
+
+function schemaBindingForExpression(
+	sourceCode: SourceCode,
+	expression: ESTree.Expression,
+	seen: ReadonlySet<Variable> = new Set(),
+): Variable | null {
+	const value = unwrapExpression(expression);
+	if (value.type !== "Identifier") return null;
+	const variable = resolveVariable(sourceCode, value);
+	if (variable === null || seen.has(variable) || variable.defs.length !== 1) return null;
+	const definition = variable.defs[0];
+	if (
+		definition?.type !== "Variable" ||
+		definition.node.type !== "VariableDeclarator" ||
+		definition.parent?.type !== "VariableDeclaration" ||
+		definition.parent.kind !== "const" ||
+		variable.references.some((reference) => reference.isWrite() && !reference.init)
+	) {
+		return null;
+	}
+	const initializer = definition.node.init;
+	return initializer !== null && unwrapExpression(initializer).type === "Identifier"
+		? schemaBindingForExpression(sourceCode, initializer, new Set([...seen, variable]))
+		: variable;
+}
+
+function isSchemaDerivedType(
+	sourceCode: SourceCode,
+	type: ESTree.Node | null | undefined,
+	schemaBinding: Variable,
+	seen: ReadonlySet<Variable> = new Set(),
+): boolean {
+	if (type === null || type === undefined) return false;
+	if (type.type === "TSParenthesizedType")
+		return isSchemaDerivedType(sourceCode, type.typeAnnotation, schemaBinding, seen);
+	if (type.type === "TSTypeQuery") {
+		if (type.exprName.type === "TSImportType") return false;
+		const query = qualifiedNamePath(type.exprName);
+		return (
+			query !== null &&
+			query.parts.length === 1 &&
+			query.parts[0] === "Type" &&
+			schemaBindingForExpression(sourceCode, query.root) === schemaBinding
+		);
+	}
+	if (type.type !== "TSTypeReference") return false;
+	const name = qualifiedNamePath(type.typeName);
+	if (
+		name !== null &&
+		name.parts.length > 0 &&
+		name.parts.join(".") === schemaTypeImportPath(sourceCode, name.root)?.join(".")
+	) {
+		const argument = type.typeArguments?.params[0];
+		if (argument?.type !== "TSTypeQuery" || argument.exprName.type !== "Identifier") return false;
+		return schemaBindingForExpression(sourceCode, argument.exprName) === schemaBinding;
+	}
+	if (type.typeName.type !== "Identifier") return false;
+	const alias = resolveVariable(sourceCode, type.typeName);
+	if (alias === null || seen.has(alias)) return false;
+	const definition = alias.defs.find(
+		(candidate) => candidate.node.type === "TSTypeAliasDeclaration",
+	);
+	return (
+		definition?.node.type === "TSTypeAliasDeclaration" &&
+		isSchemaDerivedType(
+			sourceCode,
+			definition.node.typeAnnotation,
+			schemaBinding,
+			new Set([...seen, alias]),
+		)
+	);
+}
+
+function isSchemaDelegatedAdmission(
+	sourceCode: SourceCode,
+	admission: AdmissionPredicate,
+): boolean {
+	const schema = schemaAssertDelegation(sourceCode, admission);
+	const schemaBinding = schema === null ? null : schemaBindingForExpression(sourceCode, schema);
+	return (
+		schemaBinding !== null &&
+		isSchemaDerivedType(
+			sourceCode,
+			admission.predicate.typeAnnotation?.typeAnnotation,
+			schemaBinding,
+		)
 	);
 }
 
@@ -427,7 +616,10 @@ function propertyName(node: ESTree.Node, sourceCode: SourceCode): string | null 
 	return sourceCode.getText(key);
 }
 
-function containingProperty(node: ESTree.Node, sourceCode: SourceCode): { readonly name: string; readonly node: ESTree.Node } | null {
+function containingProperty(
+	node: ESTree.Node,
+	sourceCode: SourceCode,
+): { readonly name: string; readonly node: ESTree.Node } | null {
 	let current: ESTree.Node | null = node.parent;
 	while (current !== null && current.type !== "Program") {
 		const name = propertyName(current, sourceCode);
@@ -483,7 +675,8 @@ function matchesConfiguration(
 ): boolean {
 	return configurations.some(
 		(configuration) =>
-			configuration.fields.includes(property.name) && matchesFile(filename, configuration.file, cwd),
+			configuration.fields.includes(property.name) &&
+			matchesFile(filename, configuration.file, cwd),
 	);
 }
 
@@ -509,12 +702,18 @@ function isSchemaStructField(sourceCode: SourceCode, node: ESTree.Node): boolean
 	return false;
 }
 
-function isStandaloneComment(sourceCode: SourceCode, comment: { readonly start: number; readonly end: number }): boolean {
+function isStandaloneComment(
+	sourceCode: SourceCode,
+	comment: { readonly start: number; readonly end: number },
+): boolean {
 	const text = sourceCode.getText();
 	const lineStart = Math.max(text.lastIndexOf("\n", comment.start - 1) + 1, 0);
 	const lineEndIndex = text.indexOf("\n", comment.end);
 	const lineEnd = lineEndIndex === -1 ? text.length : lineEndIndex;
-	return text.slice(lineStart, comment.start).trim() === "" && text.slice(comment.end, lineEnd).trim() === "";
+	return (
+		text.slice(lineStart, comment.start).trim() === "" &&
+		text.slice(comment.end, lineEnd).trim() === ""
+	);
 }
 
 function hasUnknownWaiver(sourceCode: SourceCode, node: ESTree.Node): boolean {
@@ -545,9 +744,14 @@ function isAllowedByConfiguration(
 	cwd: string,
 ): boolean {
 	const property = containingProperty(node, sourceCode);
-	if (property !== null && matchesConfiguration(contextFilename, property, allowedProperties, cwd)) return true;
+	if (property !== null && matchesConfiguration(contextFilename, property, allowedProperties, cwd))
+		return true;
 	const parameter = containingParameter(node);
-	if (parameter !== null && matchesConfiguration(contextFilename, parameter, allowedParameters, cwd)) return true;
+	if (
+		parameter !== null &&
+		matchesConfiguration(contextFilename, parameter, allowedParameters, cwd)
+	)
+		return true;
 	return (
 		property !== null &&
 		isSchemaUnknown(sourceCode, node.parent) &&
@@ -568,9 +772,9 @@ export const noUnknownRule = defineRule({
 		},
 		messages: {
 			unknown:
-				"This unknown loses an application contract. Preserve the named type or generic relationship. For external input, decode with Schema at admission and carry the established type downstream. Document intentional erasure with FLOW_STATE_ALLOW_UNKNOWN:.",
+				"This explicit unknown is outside the rule's recognized exceptions. Preserve the named type or generic relationship. External input may remain unknown at its boundary; decode it with Schema before downstream use. Document intentional erasure with FLOW_STATE_ALLOW_UNKNOWN:.",
 			admission:
-				"This configured admission function manually asserts a domain type from unknown input. Define the admission contract with Schema and use its decoder.",
+				"This configured admission implementation declares a type predicate for unknown or any input that is not tied to a recognized Schema-derived result. Use a Schema decoder or return a guard derived from the same Schema; this rule checks syntax and does not verify arbitrary schema/type equivalence.",
 		},
 		schema: [
 			{
@@ -602,8 +806,8 @@ export const noUnknownRule = defineRule({
 							},
 							required: ["file", "fields"],
 							additionalProperties: false,
-							},
 						},
+					},
 					allowedParameters: {
 						type: "array",
 						items: {
@@ -637,7 +841,8 @@ export const noUnknownRule = defineRule({
 				enabled =
 					!isExcludedSupportFile(context.filename) &&
 					(sourceRoots === undefined ||
-						(sourceRoots.length > 0 && sourceRoots.some((root) => isPathWithin(context.filename, root, context.cwd))));
+						(sourceRoots.length > 0 &&
+							sourceRoots.some((root) => isPathWithin(context.filename, root, context.cwd))));
 				admissionEnabled =
 					enabled &&
 					isAdmissionFile(
@@ -655,7 +860,11 @@ export const noUnknownRule = defineRule({
 				if (!enabled) return;
 				if (admissionEnabled) {
 					const admission = admissionPredicateForType(context.sourceCode, node);
-					if (admission !== null && !isSchemaDelegatedAdmission(context.sourceCode, admission)) {
+					if (
+						admission !== null &&
+						hasRuntimeBody(admission.function) &&
+						!isSchemaDelegatedAdmission(context.sourceCode, admission)
+					) {
 						context.report({ node: admission.predicate, messageId: "admission" });
 						return;
 					}
@@ -665,7 +874,7 @@ export const noUnknownRule = defineRule({
 					isConditionalCheckOrExtendsType(node) ||
 					isErasedFunctionType(node) ||
 					isInCatchParameter(node) ||
-					isTypeGuardParameter(node) ||
+					isTypeGuardParameter(context.sourceCode, node) ||
 					isDirectDecoderParameter(context.sourceCode, node) ||
 					isSchemaBoundaryTypeArgument(context.sourceCode, node) ||
 					hasUnknownWaiver(context.sourceCode, node) ||
@@ -686,7 +895,11 @@ export const noUnknownRule = defineRule({
 			TSAnyKeyword(node: ESTree.TSAnyKeyword) {
 				if (!enabled || !admissionEnabled || !reportAnyAdmissionPredicates) return;
 				const admission = admissionPredicateForType(context.sourceCode, node);
-				if (admission !== null && !isSchemaDelegatedAdmission(context.sourceCode, admission)) {
+				if (
+					admission !== null &&
+					hasRuntimeBody(admission.function) &&
+					!isSchemaDelegatedAdmission(context.sourceCode, admission)
+				) {
 					context.report({ node: admission.predicate, messageId: "admission" });
 				}
 			},

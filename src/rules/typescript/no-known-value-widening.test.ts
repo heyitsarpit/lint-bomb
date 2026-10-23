@@ -13,6 +13,13 @@ tester.run("no-known-value-widening-regression", noKnownValueWideningRule, {
 		"type Identity<T> = T; const labels: Record<Identity<\"save\">, string> = { save: \"Save\" };",
 		"type Bag<K extends PropertyKey = \"save\"> = Record<K, string>; const labels: Bag = { save: \"Save\" };",
 		"type Labels = { save: string }; const labels: Labels = { save: \"Save\" };",
+		"const labels: { save: string } = { save: \"Save\" };",
+		"const labels: { save: \"Save\" } = { save: \"Save\" };",
+		"const labels: { save: string; nested: { enabled: boolean } } = { save: \"Save\", nested: { enabled: true } };",
+		"function labels(): { save: string } { return { save: \"Save\" }; }",
+		"const labels = (): { save: string } => ({ save: \"Save\" });",
+		"class Labels { value: { save: string } = { save: \"Save\" }; }",
+		"const labels = { save: \"Save\" } as { save: string };",
 		"const labels = { save: \"Save\" } satisfies Record<string, string>;",
 		"const labels: Record<string, string> = {};",
 		"const value = { id: 1 } as unknown;",
@@ -38,7 +45,7 @@ tester.run("no-known-value-widening-regression", noKnownValueWideningRule, {
 		{ code: "type Identity<T> = T; const labels: Record<Identity<string>, string> = { save: \"Save\" };", errors: [{ messageId: "widening" }] },
 		{ code: "type Bag<K extends PropertyKey, V> = Record<K, V>; const labels: Bag<string, string> = { save: \"Save\" };", errors: [{ messageId: "widening" }] },
 		{ code: "type Bag<K extends PropertyKey, V> = Readonly<Record<K, V>>; const labels: Bag<string, string> = { save: \"Save\" };", errors: [{ messageId: "widening" }] },
-		{ code: "const labels: { save: string } = { save: \"Save\" };", errors: [{ messageId: "widening" }] },
+		{ code: "const labels: { save: string | number } = { save: \"Save\" };", errors: [{ messageId: "widening" }] },
 		{ code: "type Keys = \"save\" | string; type Bag = { [K in Keys]: string }; const labels: Bag = { save: \"Save\" };", errors: [{ messageId: "widening" }] },
 		{ code: "const value: object = { id: 1 };", errors: [{ messageId: "widening" }] },
 		{
@@ -46,4 +53,33 @@ tester.run("no-known-value-widening-regression", noKnownValueWideningRule, {
 			errors: [{ messageId: "widening" }],
 		},
 	],
+});
+
+tester.run("no-known-value-widening-round3", noKnownValueWideningRule, {
+  "valid": [
+    "const labels: { save: string } = { [\"save\"]: \"Save\" };",
+    "const labels: { [\"save\"]: string } = { save: \"Save\" };",
+    "const labels: { 1: string } = { [1]: \"Save\" };"
+  ],
+  "invalid": [
+    {
+      "code": "const labels: { save: string | number } = { [\"save\"]: \"Save\" };",
+      "errors": [
+        {
+          "messageId": "widening"
+        }
+      ]
+    }
+  ]
+});
+
+tester.run("no-known-value-widening-report-cardinality", noKnownValueWideningRule, {
+  valid: ['const labels = { save: "Save" };'],
+  invalid: [
+    { code: 'const labels: Record<string, string> = { save: "Save" };', errors: [{ messageId: "widening" }] },
+    {
+      code: 'const first: Record<string, string> = { save: "Save" }; const second: Record<string, string> = { save: "Save" };',
+      errors: [{ messageId: "widening" }, { messageId: "widening" }],
+    },
+  ],
 });

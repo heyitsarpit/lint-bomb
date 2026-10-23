@@ -1,7 +1,6 @@
 import { defineRule } from "@oxlint/plugins";
 
 import type { ESTree, SourceCode } from "@oxlint/plugins";
-import { containsUnknownType } from "../../shared/typescript-type.ts";
 
 type TypeAssertion = ESTree.TSAsExpression | ESTree.TSTypeAssertion;
 
@@ -19,6 +18,12 @@ function isConstAssertion(node: TypeAssertion): boolean {
     node.typeAnnotation.typeName.type === "Identifier" &&
     node.typeAnnotation.typeName.name === "const"
   );
+}
+
+function isDirectUnknownTarget(type: ESTree.TSType): boolean {
+	let current = type;
+	while (current.type === "TSParenthesizedType") current = current.typeAnnotation;
+	return current.type === "TSUnknownKeyword";
 }
 
 function hasSafetyJustificationBefore(sourceCode: SourceCode, owner: ESTree.Node, assertion: TypeAssertion): boolean {
@@ -48,7 +53,7 @@ export const requireSafetyCommentForTypeAssertionRule = defineRule({
     type: "problem",
     docs: {
       description:
-        "Require a nearby SAFETY comment for every TypeScript type assertion except const assertions.",
+        "Require a nearby SAFETY comment for every TypeScript type assertion except const assertions and direct widening to unknown.",
     },
     messages: {
       missingSafetyComment:
@@ -57,7 +62,13 @@ export const requireSafetyCommentForTypeAssertionRule = defineRule({
   },
   createOnce(context) {
     const checkAssertion = (node: TypeAssertion) => {
-      if (isConstAssertion(node) || containsUnknownType(node.typeAnnotation) || hasSafetyComment(context.sourceCode, node)) return;
+			if (
+				isConstAssertion(node) ||
+				isDirectUnknownTarget(node.typeAnnotation) ||
+				hasSafetyComment(context.sourceCode, node)
+			) {
+				return;
+			}
       context.report({ node, messageId: "missingSafetyComment" });
     };
 

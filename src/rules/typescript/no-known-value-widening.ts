@@ -112,6 +112,84 @@ function isEmptyObjectExpression(expression: ESTree.Expression): boolean {
 	return unwrapped.type === "ObjectExpression" && unwrapped.properties.length === 0;
 }
 
+function staticObjectKey(key: ESTree.PropertyKey, computed: boolean): string | null {
+	if (!computed && key.type === "Identifier") return key.name;
+	if (key.type === "Literal" && (typeof key.value === "string" || typeof key.value === "number")) {
+		return String(key.value);
+	}
+	return null;
+}
+
+function unwrapParenthesizedExpression(expression: ESTree.Expression): ESTree.Expression {
+	let current = expression;
+	while (current.type === "ParenthesizedExpression") current = current.expression;
+	return current;
+}
+
+function unwrapParenthesizedType(type: ESTree.TSType): ESTree.TSType {
+	let current = type;
+	while (current.type === "TSParenthesizedType") current = current.typeAnnotation;
+	return current;
+}
+
+/** Match only data-only literal shapes whose simple annotation preserves their inferred fields. */
+function typeLiteralValueMatches(expression: ESTree.Expression, type: ESTree.TSType): boolean {
+	const value = unwrapParenthesizedExpression(expression);
+	const expected = unwrapParenthesizedType(type);
+	if (value.type === "ObjectExpression" && expected.type === "TSTypeLiteral") {
+		if (value.properties.length !== expected.members.length) return false;
+		const values = new Map<string, ESTree.Expression>();
+		for (const property of value.properties) {
+			if (property.type !== "Property" || property.kind !== "init" || property.method || property.shorthand) {
+				return false;
+			}
+			const key = staticObjectKey(property.key, property.computed);
+			if (key === null || values.has(key)) return false;
+			values.set(key, property.value);
+		}
+		const seen = new Set<string>();
+		for (const member of expected.members) {
+			if (member.type !== "TSPropertySignature" || member.optional || member.typeAnnotation === null) {
+				return false;
+			}
+			const key = staticObjectKey(member.key, member.computed);
+			const actual = key === null ? undefined : values.get(key);
+			if (key === null || actual === undefined || seen.has(key)) return false;
+			seen.add(key);
+			if (!typeLiteralValueMatches(actual, member.typeAnnotation.typeAnnotation)) return false;
+		}
+		return seen.size === values.size;
+	}
+
+	if (value.type === "Literal") {
+		if (typeof value.value === "string") {
+			return expected.type === "TSStringKeyword" ||
+				(expected.type === "TSLiteralType" && expected.literal.type === "Literal" && expected.literal.value === value.value);
+		}
+		if (typeof value.value === "number") {
+			return expected.type === "TSNumberKeyword" ||
+				(expected.type === "TSLiteralType" && expected.literal.type === "Literal" && expected.literal.value === value.value);
+		}
+		if (typeof value.value === "boolean") {
+			return expected.type === "TSBooleanKeyword" ||
+				(expected.type === "TSLiteralType" && expected.literal.type === "Literal" && expected.literal.value === value.value);
+		}
+		if (value.value === null) return expected.type === "TSNullKeyword";
+	}
+	if (value.type === "TemplateLiteral" && value.expressions.length === 0) {
+		return expected.type === "TSStringKeyword" ||
+			(expected.type === "TSLiteralType" && expected.literal.type === "Literal" && expected.literal.value === value.quasis[0]?.value.cooked);
+	}
+	return false;
+}
+
+function preservesSimpleObjectShape(
+	expression: ESTree.Expression,
+	type: ESTree.TSType | null | undefined,
+): boolean {
+	return type !== null && type !== undefined && typeLiteralValueMatches(expression, type);
+}
+
 function isDictionaryAccumulatorTarget(destination: WideningTarget): boolean {
 	return destination.kind === "open dictionary" || destination.kind === "generic container";
 }
@@ -141,8 +219,10 @@ export const noKnownValueWideningRule = defineRule({
 			expression: ESTree.Expression,
 			destination: WideningTarget | null,
 			subject: string,
+			targetType?: ESTree.TSType | null,
 		) => {
 			if (destination === null) return;
+			if (destination.kind === "anonymous object" && preservesSimpleObjectShape(expression, targetType)) return;
 			if (
 				isDictionaryAccumulatorTarget(destination) &&
 				isEmptyObjectExpression(expression)
@@ -165,6 +245,7 @@ export const noKnownValueWideningRule = defineRule({
 
 		return {
 			Program(node) {
+				reportedExpressions.clear();
 				environment = createTypeEnvironment(node);
 			},
 				VariableDeclarator(node) {
@@ -178,6 +259,7 @@ export const noKnownValueWideningRule = defineRule({
 					node.init,
 					targetFromAnnotation(node.id.typeAnnotation),
 					`binding \`${node.id.name}\``,
+					node.id.typeAnnotation?.typeAnnotation,
 				);
 			},
 			PropertyDefinition(node) {
@@ -186,6 +268,7 @@ export const noKnownValueWideningRule = defineRule({
 					node.value,
 					targetFromAnnotation(node.typeAnnotation),
 					`property \`${sourceKeyName(context.sourceCode, node.key)}\``,
+					node.typeAnnotation?.typeAnnotation,
 				);
 			},
 			AccessorProperty(node) {
@@ -194,6 +277,7 @@ export const noKnownValueWideningRule = defineRule({
 					node.value,
 					targetFromAnnotation(node.typeAnnotation),
 					`property \`${sourceKeyName(context.sourceCode, node.key)}\``,
+					node.typeAnnotation?.typeAnnotation,
 				);
 			},
 			AssignmentExpression(node) {
@@ -206,6 +290,7 @@ export const noKnownValueWideningRule = defineRule({
 					node.right,
 					targetFromAnnotation(declarator.id.typeAnnotation),
 					`binding \`${declarator.id.name}\``,
+					declarator.id.typeAnnotation?.typeAnnotation,
 				);
 			},
 			ReturnStatement(node) {
@@ -215,6 +300,7 @@ export const noKnownValueWideningRule = defineRule({
 					node.argument,
 					targetFromAnnotation(owner?.returnType),
 					`return value of \`${functionName(context.sourceCode, owner)}\``,
+					owner?.returnType?.typeAnnotation,
 				);
 			},
 			ArrowFunctionExpression(node) {
@@ -223,6 +309,7 @@ export const noKnownValueWideningRule = defineRule({
 					node.body,
 					targetFromAnnotation(node.returnType),
 					`return value of \`${functionName(context.sourceCode, node)}\``,
+					node.returnType?.typeAnnotation,
 				);
 			},
 			TSAsExpression(node) {
@@ -231,6 +318,7 @@ export const noKnownValueWideningRule = defineRule({
 					node.expression,
 						classifyWideningTarget(node.typeAnnotation, environment, node.typeAnnotation),
 					"assertion",
+					node.typeAnnotation,
 				);
 			},
 			TSTypeAssertion(node) {
@@ -239,6 +327,7 @@ export const noKnownValueWideningRule = defineRule({
 					node.expression,
 						classifyWideningTarget(node.typeAnnotation, environment, node.typeAnnotation),
 					"assertion",
+					node.typeAnnotation,
 				);
 			},
 		};

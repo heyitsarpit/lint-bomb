@@ -6,6 +6,7 @@ const tester = createRuleTester("no-redundant-readonly-wrapper");
 tester.run("no-redundant-readonly-wrapper", noRedundantReadonlyWrapperRule, {
 	valid: [
 		"type Value = { readonly value: string };",
+		"namespace Custom { type Readonly<T> = T; type Value = Readonly<{ readonly id: string }>; }",
 		"type Value = Readonly<{ value: string }> ;",
 		"type Value = Readonly<{ readonly value: string; mutable: number }>;",
 		"type Value = Readonly<Record<string, string>>;",

@@ -1,5 +1,6 @@
 import { defineRule } from "@oxlint/plugins";
-import type { ESTree, Variable } from "@oxlint/plugins";
+import type { ESTree, Scope, SourceCode, Variable } from "@oxlint/plugins";
+import { isShadowedByTypeParameter } from "../../shared/dictionary-types.ts";
 import { containsUnknownType } from "../../shared/typescript-type.ts";
 
 type BroadTypeKind = "top" | "object" | "record";
@@ -28,16 +29,33 @@ function unwrapTypeParentheses(type: ESTree.TSType): ESTree.TSType {
   return current;
 }
 
-function typeReferenceName(type: ESTree.TSTypeReference): string | null {
-  return type.typeName.type === "Identifier" ? type.typeName.name : null;
-}
-
 function isUnknownOrAnyType(type: ESTree.TSType): boolean {
   const unwrapped = unwrapTypeParentheses(type);
   return unwrapped.type === "TSUnknownKeyword" || unwrapped.type === "TSAnyKeyword";
 }
 
-function isBroadRecordKeyType(type: ESTree.TSType): boolean {
+function isBuiltinTypeReference(sourceCode: SourceCode, type: ESTree.TSTypeReference, name: string): boolean {
+  if (type.typeName.type !== "Identifier" || type.typeName.name !== name) return false;
+  if (isShadowedByTypeParameter(name, type)) return false;
+  let scope: Scope | null = sourceCode.getScope(type.typeName);
+  while (scope !== null) {
+    const variable = scope.set.get(name);
+    if (variable?.defs.some((definition) =>
+      definition.type === "ImportBinding" ||
+      definition.node.type === "TSTypeAliasDeclaration" ||
+      definition.node.type === "TSInterfaceDeclaration" ||
+      definition.node.type === "ClassDeclaration" ||
+      definition.node.type === "ClassExpression" ||
+      definition.node.type === "TSEnumDeclaration" ||
+      definition.node.type === "TSTypeParameter" ||
+      definition.node.type === "TSImportEqualsDeclaration"
+    )) return false;
+    scope = scope.upper;
+  }
+  return true;
+}
+
+function isBroadRecordKeyType(sourceCode: SourceCode, type: ESTree.TSType): boolean {
   const unwrapped = unwrapTypeParentheses(type);
   if (
     unwrapped.type === "TSStringKeyword" ||
@@ -46,26 +64,26 @@ function isBroadRecordKeyType(type: ESTree.TSType): boolean {
   ) {
     return true;
   }
-  if (unwrapped.type === "TSUnionType") return unwrapped.types.every(isBroadRecordKeyType);
-  return unwrapped.type === "TSTypeReference" && typeReferenceName(unwrapped) === "PropertyKey";
+  if (unwrapped.type === "TSUnionType") return unwrapped.types.every((member) => isBroadRecordKeyType(sourceCode, member));
+  return unwrapped.type === "TSTypeReference" && isBuiltinTypeReference(sourceCode, unwrapped, "PropertyKey");
 }
 
-function isBroadRecordType(type: ESTree.TSType): boolean {
+function isBroadRecordType(sourceCode: SourceCode, type: ESTree.TSType): boolean {
   const unwrapped = unwrapTypeParentheses(type);
 
   if (unwrapped.type === "TSTypeReference") {
-    if (typeReferenceName(unwrapped) === "Readonly") {
+    if (isBuiltinTypeReference(sourceCode, unwrapped, "Readonly")) {
       const [inner] = unwrapped.typeArguments?.params ?? [];
-      return inner !== undefined && isBroadRecordType(inner);
+      return inner !== undefined && isBroadRecordType(sourceCode, inner);
     }
 
-    if (typeReferenceName(unwrapped) !== "Record") return false;
+    if (!isBuiltinTypeReference(sourceCode, unwrapped, "Record")) return false;
     const parameters = unwrapped.typeArguments?.params ?? [];
     return (
       parameters.length === 2 &&
       parameters[0] !== undefined &&
       parameters[1] !== undefined &&
-      isBroadRecordKeyType(parameters[0]) &&
+      isBroadRecordKeyType(sourceCode, parameters[0]) &&
       isUnknownOrAnyType(parameters[1])
     );
   }
@@ -77,16 +95,16 @@ function isBroadRecordType(type: ESTree.TSType): boolean {
     member?.type === "TSIndexSignature" &&
     member.parameters.length === 1 &&
     parameter !== undefined &&
-    isBroadRecordKeyType(parameter.typeAnnotation.typeAnnotation) &&
+    isBroadRecordKeyType(sourceCode, parameter.typeAnnotation.typeAnnotation) &&
     isUnknownOrAnyType(member.typeAnnotation.typeAnnotation)
   );
 }
 
-function broadTypeKind(type: ESTree.TSType): BroadTypeKind | null {
+function broadTypeKind(sourceCode: SourceCode, type: ESTree.TSType): BroadTypeKind | null {
   const unwrapped = unwrapTypeParentheses(type);
   if (unwrapped.type === "TSUnknownKeyword" || unwrapped.type === "TSAnyKeyword") return "top";
   if (unwrapped.type === "TSObjectKeyword") return "object";
-  return isBroadRecordType(unwrapped) ? "record" : null;
+  return isBroadRecordType(sourceCode, unwrapped) ? "record" : null;
 }
 
 function assertedExpression(
@@ -141,18 +159,18 @@ function isDefinitelyObjectType(type: ESTree.TSType): boolean {
   }
 }
 
-function isDefinitelyNarrowerRecordType(type: ESTree.TSType): boolean {
+function isDefinitelyNarrowerRecordType(sourceCode: SourceCode, type: ESTree.TSType): boolean {
   const unwrapped = unwrapTypeParentheses(type);
   if (unwrapped.type === "TSTypeLiteral") {
     return unwrapped.members.some((member) => member.type !== "TSIndexSignature");
   }
 
   if (unwrapped.type !== "TSTypeReference") return false;
-  if (typeReferenceName(unwrapped) === "Readonly") {
+  if (isBuiltinTypeReference(sourceCode, unwrapped, "Readonly")) {
     const [inner] = unwrapped.typeArguments?.params ?? [];
-    return inner !== undefined && isDefinitelyNarrowerRecordType(inner);
+    return inner !== undefined && isDefinitelyNarrowerRecordType(sourceCode, inner);
   }
-  if (typeReferenceName(unwrapped) !== "Record") return false;
+  if (!isBuiltinTypeReference(sourceCode, unwrapped, "Record")) return false;
 
   const parameters = unwrapped.typeArguments?.params ?? [];
   return (
@@ -199,6 +217,7 @@ function variableDeclarator(variable: Variable): ESTree.VariableDeclarator | nul
 }
 
 function knownValueEvidence(
+  sourceCode: SourceCode,
   expression: ESTree.Expression,
   scopes: Parameters<typeof resolvedVariableForIdentifier>[0],
   boundary: ESTree.Node | null,
@@ -207,7 +226,7 @@ function knownValueEvidence(
   const unwrapped = unwrapExpressionParentheses(expression);
 
   if (unwrapped.type === "TSAsExpression" || unwrapped.type === "TSTypeAssertion") {
-    if (broadTypeKind(unwrapped.typeAnnotation) !== null) return null;
+    if (broadTypeKind(sourceCode, unwrapped.typeAnnotation) !== null) return null;
     return { type: unwrapped.typeAnnotation };
   }
 
@@ -235,7 +254,7 @@ function knownValueEvidence(
   );
   const annotation = annotatedIdentifier?.typeAnnotation?.typeAnnotation;
   if (annotation !== undefined && annotatedIdentifier !== undefined) {
-    if (functionBoundary(annotatedIdentifier) !== boundary || broadTypeKind(annotation) !== null) {
+    if (functionBoundary(annotatedIdentifier) !== boundary || broadTypeKind(sourceCode, annotation) !== null) {
       return null;
     }
     return { type: annotation };
@@ -254,6 +273,7 @@ function knownValueEvidence(
   }
 
   return knownValueEvidence(
+    sourceCode,
     declarator.init,
     scopes,
     boundary,
@@ -262,6 +282,7 @@ function knownValueEvidence(
 }
 
 function widenedBinding(
+  sourceCode: SourceCode,
   variable: Variable,
   scopes: Parameters<typeof resolvedVariableForIdentifier>[0],
 ): {
@@ -286,8 +307,8 @@ function widenedBinding(
   const declaredType = declarator.id.typeAnnotation?.typeAnnotation;
   const initializerAssertion = assertionFromExpression(declarator.init);
   const initializerBroadKind =
-    initializerAssertion === null ? null : broadTypeKind(initializerAssertion.typeAnnotation);
-  const declaredBroadKind = declaredType === undefined ? null : broadTypeKind(declaredType);
+    initializerAssertion === null ? null : broadTypeKind(sourceCode, initializerAssertion.typeAnnotation);
+  const declaredBroadKind = declaredType === undefined ? null : broadTypeKind(sourceCode, declaredType);
   const broadKind = declaredBroadKind ?? initializerBroadKind;
   if (broadKind === null) return null;
 
@@ -295,21 +316,22 @@ function widenedBinding(
     initializerAssertion !== null && initializerBroadKind !== null
       ? assertedExpression(initializerAssertion)
       : declarator.init;
-  const evidence = knownValueEvidence(originalExpression, scopes, boundary, new Set([variable]));
+  const evidence = knownValueEvidence(sourceCode, originalExpression, scopes, boundary, new Set([variable]));
   return evidence === null ? null : { broadKind, evidence, declaredAt: declarator.end, boundary };
 }
 
 function assertionIsNarrower(
+  sourceCode: SourceCode,
   sourceText: string,
   broadKind: BroadTypeKind,
   evidence: KnownValueEvidence,
   assertedType: ESTree.TSType,
 ): boolean {
-  if (broadTypeKind(assertedType) !== null) return false;
+  if (broadTypeKind(sourceCode, assertedType) !== null) return false;
   if (broadKind === "top") return true;
   if (typesHaveSameSyntax(sourceText, evidence.type, assertedType)) return true;
   if (broadKind === "object") return isDefinitelyObjectType(assertedType);
-  return isDefinitelyNarrowerRecordType(assertedType);
+  return isDefinitelyNarrowerRecordType(sourceCode, assertedType);
 }
 
 /** Detect immutable local bindings that erase a known type and are later asserted back to a narrower type. */
@@ -342,12 +364,13 @@ export const noWidenThenAssertRule = defineRule({
         (declarator?.id.type === "Identifier" && declarator.id.typeAnnotation !== null && declarator.id.typeAnnotation !== undefined && containsUnknownType(declarator.id.typeAnnotation.typeAnnotation)) ||
         (initializerAssertion !== null && containsUnknownType(initializerAssertion.typeAnnotation))
       ) return;
-      const widened = widenedBinding(variable, scopes);
+      const widened = widenedBinding(context.sourceCode, variable, scopes);
       if (
         widened === null ||
         node.start <= widened.declaredAt ||
         functionBoundary(node) !== widened.boundary ||
         !assertionIsNarrower(
+          context.sourceCode,
           context.sourceCode.text,
           widened.broadKind,
           widened.evidence,

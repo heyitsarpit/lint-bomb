@@ -11,7 +11,7 @@ export const noLocalDefiniteAssignmentRule = defineRule({
     },
     messages: {
       localDefiniteAssignment:
-        "This local definite-assignment assertion hides an uninitialized state. Initialize the variable at its declaration or restructure the control flow so TypeScript can prove assignment.",
+        "This assertion suppresses TypeScript's definite-assignment proof for the local variable; it does not establish whether runtime initialization is safe. Initialize the variable at its declaration or restructure control flow so TypeScript can prove assignment.",
     },
   },
   createOnce(context) {

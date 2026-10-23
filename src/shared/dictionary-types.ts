@@ -20,6 +20,8 @@ export type TypeEnvironment = {
 	readonly shadowedNames: ReadonlyMap<string, readonly ESTree.Node[]>;
 };
 
+const typeEnvironments = new WeakMap<ESTree.Program, TypeEnvironment>();
+
 function isNode(value: unknown): value is ESTree.Node {
 	return typeof value === "object" && value !== null && "type" in value && typeof value.type === "string";
 }
@@ -77,6 +79,9 @@ function addShadowedName(shadowedNames: Map<string, ESTree.Node[]>, name: string
 }
 
 export function createTypeEnvironment(program: ESTree.Program): TypeEnvironment {
+	const cached = typeEnvironments.get(program);
+	if (cached !== undefined) return cached;
+
 	const aliases = new Map<string, Binding<ESTree.TSTypeAliasDeclaration>[]>();
 	const interfaces = new Map<string, Binding<ESTree.TSInterfaceDeclaration>[]>();
 	const shadowedNames = new Map<string, ESTree.Node[]>();
@@ -97,7 +102,9 @@ export function createTypeEnvironment(program: ESTree.Program): TypeEnvironment 
 			addShadowedName(shadowedNames, node.id.name, node.id, program);
 		}
 	});
-	return { aliases, interfaces, shadowedNames };
+	const environment = { aliases, interfaces, shadowedNames };
+	typeEnvironments.set(program, environment);
+	return environment;
 }
 
 function typeReferenceName(type: ESTree.TSTypeReference): string | null {
@@ -105,9 +112,54 @@ function typeReferenceName(type: ESTree.TSTypeReference): string | null {
 }
 
 function visibleBinding<T extends ESTree.Node>(bindings: ReadonlyMap<string, readonly Binding<T>[]>, name: string, referenceNode?: ESTree.Node): Binding<T> | null {
+	return visibleBindings(bindings, name, referenceNode)[0] ?? null;
+}
+
+function visibleBindings<T extends ESTree.Node>(
+	bindings: ReadonlyMap<string, readonly Binding<T>[]>,
+	name: string,
+	referenceNode?: ESTree.Node,
+): readonly Binding<T>[] {
 	const candidates = bindings.get(name) ?? [];
 	const visible = referenceNode === undefined ? candidates : candidates.filter((candidate) => isVisible(candidate.scope, referenceNode));
-	return [...visible].sort((left, right) => scopeDepth(right.scope) - scopeDepth(left.scope))[0] ?? null;
+	const nearestScope = [...visible].sort((left, right) => scopeDepth(right.scope) - scopeDepth(left.scope))[0]?.scope;
+	return nearestScope === undefined ? [] : visible.filter((candidate) => candidate.scope === nearestScope);
+}
+
+function isWithin(node: ESTree.Node, ancestor: ESTree.Node): boolean {
+	let current: ESTree.Node | null = node;
+	while (current !== null) {
+		if (current === ancestor) return true;
+		current = current.parent;
+	}
+	return false;
+}
+
+export function isShadowedByTypeParameter(name: string, referenceNode?: ESTree.Node): boolean {
+	let current = referenceNode ?? null;
+	while (current !== null) {
+		const owner = current as ESTree.Node & {
+			typeParameters?: ESTree.TSTypeParameterDeclaration | null;
+		};
+		const parameters = owner.typeParameters?.params;
+		if (parameters !== null && parameters !== undefined) {
+			const containingIndex = referenceNode === undefined ? -1 : parameters.findIndex((parameter) => isWithin(referenceNode, parameter));
+			const isInsideConstraint =
+				referenceNode !== undefined &&
+				parameters.some(
+					(parameter) =>
+						parameter.constraint !== null &&
+						isWithin(referenceNode, parameter.constraint),
+				);
+			const visibleParameters =
+				containingIndex < 0 || isInsideConstraint
+					? parameters
+					: parameters.slice(0, containingIndex + 1);
+			if (visibleParameters.some((parameter) => parameter.name.name === name)) return true;
+		}
+		current = current.parent;
+	}
+	return false;
 }
 
 function isShadowedName(environment: TypeEnvironment, name: string, referenceNode?: ESTree.Node): boolean {
@@ -115,12 +167,17 @@ function isShadowedName(environment: TypeEnvironment, name: string, referenceNod
 	return referenceNode === undefined ? scopes.length > 0 : scopes.some((scope) => isVisible(scope, referenceNode));
 }
 
-function isBuiltIn(name: string, environment: TypeEnvironment, referenceNode?: ESTree.Node): boolean {
-	return BUILT_INS.has(name) && visibleBinding(environment.aliases, name, referenceNode) === null && visibleBinding(environment.interfaces, name, referenceNode) === null && !isShadowedName(environment, name, referenceNode);
+function isBuiltIn(
+	name: string,
+	environment: TypeEnvironment,
+	referenceNode?: ESTree.Node,
+	lexicalReferenceNode?: ESTree.Node,
+): boolean {
+	return BUILT_INS.has(name) && !isShadowedByTypeParameter(name, lexicalReferenceNode ?? referenceNode) && visibleBinding(environment.aliases, name, referenceNode) === null && visibleBinding(environment.interfaces, name, referenceNode) === null && !isShadowedName(environment, name, referenceNode);
 }
 
 export function hasVisibleAlias(environment: TypeEnvironment, name: string, referenceNode?: ESTree.Node): boolean {
-	return visibleBinding(environment.aliases, name, referenceNode) !== null;
+	return !isShadowedByTypeParameter(name, referenceNode) && visibleBinding(environment.aliases, name, referenceNode) !== null;
 }
 
 export function resolveTypeAlias(
@@ -128,6 +185,7 @@ export function resolveTypeAlias(
 	environment: TypeEnvironment,
 ): ESTree.TSTypeAliasDeclaration | null {
 	if (type.type !== "TSTypeReference" || type.typeName.type !== "Identifier") return null;
+	if (isShadowedByTypeParameter(type.typeName.name, type)) return null;
 	return visibleBinding(environment.aliases, type.typeName.name, type)?.node ?? null;
 }
 
@@ -155,7 +213,7 @@ function isEffectivelyEmptyTypeLiteral(type: ESTree.TSTypeLiteral): boolean {
 }
 
 function isEffectivelyEmptyInterface(declarations: readonly Binding<ESTree.TSInterfaceDeclaration>[]): boolean {
-	return declarations.length === 1 && declarations[0] !== undefined && declarations[0].node.extends.length === 0 && (declarations[0].node.body.body.length === 0 || declarations[0].node.body.body.every(isEffectivelyEmptyMember));
+	return declarations.length > 0 && declarations.every(({ node }) => node.extends.length === 0 && (node.body.body.length === 0 || node.body.body.every(isEffectivelyEmptyMember)));
 }
 
 function resolvedSubstitutionArgument(type: ESTree.TSType, base: TypeAliasEnvironment, resolving: ReadonlySet<string> = new Set()): ESTree.TSType {
@@ -192,14 +250,15 @@ function unsafeDirectValue(type: ESTree.TSType, environment: TypeEnvironment, su
 	if (unwrapped.type !== "TSTypeReference") return null;
 	const name = typeReferenceName(unwrapped);
 	if (name === null) return null;
-	if (TRANSPARENT_WRAPPERS.has(name) && isBuiltIn(name, environment, referenceNode)) {
+	const substitution = substitutions.get(name);
+	if (substitution !== undefined) return isUnappliedReferenceTo(substitution, name) ? null : unsafeDirectValue(substitution, environment, substitutions, resolvingAliases, referenceNode);
+	if (isShadowedByTypeParameter(name, unwrapped)) return null;
+	if (TRANSPARENT_WRAPPERS.has(name) && isBuiltIn(name, environment, referenceNode, unwrapped)) {
 		const wrapped = unwrapped.typeArguments?.params[0];
 		return wrapped === undefined ? null : unsafeDirectValue(wrapped, environment, substitutions, resolvingAliases, referenceNode);
 	}
-	const substitution = substitutions.get(name);
-	if (substitution !== undefined) return isUnappliedReferenceTo(substitution, name) ? null : unsafeDirectValue(substitution, environment, substitutions, resolvingAliases, referenceNode);
-	const interfaces = visibleBinding(environment.interfaces, name, referenceNode);
-	if (interfaces !== null) return isEffectivelyEmptyInterface([interfaces]) ? "empty-object" : null;
+	const interfaces = visibleBindings(environment.interfaces, name, referenceNode);
+	if (interfaces.length > 0) return isEffectivelyEmptyInterface(interfaces) ? "empty-object" : null;
 	const aliasBinding = visibleBinding(environment.aliases, name, referenceNode);
 	if (aliasBinding === null || resolvingAliases.has(name)) return null;
 	const nextSubstitutions = aliasSubstitution(aliasBinding.node, unwrapped, substitutions);
@@ -217,15 +276,16 @@ function dictionaryValueTypes(type: ESTree.TSType, environment: TypeEnvironment,
 	if (name === null) return [];
 	const substitution = substitutions.get(name);
 	if (substitution !== undefined) return isUnappliedReferenceTo(substitution, name) ? [] : dictionaryValueTypes(substitution, environment, substitutions, resolvingAliases, referenceNode);
-	if (TRANSPARENT_WRAPPERS.has(name) && isBuiltIn(name, environment, referenceNode)) {
+	if (isShadowedByTypeParameter(name, unwrapped)) return [];
+	if (TRANSPARENT_WRAPPERS.has(name) && isBuiltIn(name, environment, referenceNode, unwrapped)) {
 		const wrapped = unwrapped.typeArguments?.params[0];
 		return wrapped === undefined ? [] : dictionaryValueTypes(wrapped, environment, substitutions, resolvingAliases, referenceNode);
 	}
-	if (name === "Record" && isBuiltIn(name, environment, referenceNode)) {
+	if (name === "Record" && isBuiltIn(name, environment, referenceNode, unwrapped)) {
 		const value = unwrapped.typeArguments?.params[1];
 		return value === undefined ? [] : [{ type: value, substitutions }];
 	}
-	if ((name === "Pick" || name === "Omit") && isBuiltIn(name, environment, referenceNode)) {
+	if ((name === "Pick" || name === "Omit") && isBuiltIn(name, environment, referenceNode, unwrapped)) {
 		const source = unwrapped.typeArguments?.params[0];
 		return source === undefined ? [] : dictionaryValueTypes(source, environment, substitutions, resolvingAliases, referenceNode);
 	}
@@ -257,11 +317,12 @@ export function classifyWideningTarget(type: ESTree.TSType, environment: TypeEnv
 	if (unwrapped.type !== "TSTypeReference") return null;
 	const name = typeReferenceName(unwrapped);
 	if (name === null) return null;
-	if (TRANSPARENT_WRAPPERS.has(name) && isBuiltIn(name, environment, referenceNode)) {
+	if (isShadowedByTypeParameter(name, unwrapped)) return null;
+	if (TRANSPARENT_WRAPPERS.has(name) && isBuiltIn(name, environment, referenceNode, unwrapped)) {
 		const wrapped = unwrapped.typeArguments?.params[0];
 		return wrapped === undefined ? null : classifyWideningTarget(wrapped, environment, referenceNode);
 	}
-	if (name === "Record" && isBuiltIn(name, environment, referenceNode)) {
+	if (name === "Record" && isBuiltIn(name, environment, referenceNode, unwrapped)) {
 		const key = unwrapped.typeArguments?.params[0];
 		return key !== undefined && isBroadMappedKey(key, environment, new Map(), referenceNode) ? { kind: "open dictionary" } : null;
 	}
@@ -285,7 +346,8 @@ function isBroadMappedKey(type: ESTree.TSType, environment: TypeEnvironment, sub
 	if (name === null) return false;
 	const substitution = substitutions.get(name);
 	if (substitution !== undefined && !isUnappliedReferenceTo(substitution, name)) return isBroadMappedKey(substitution, environment, substitutions, referenceNode, nextResolving);
-	if (name === "PropertyKey" && isBuiltIn(name, environment, referenceNode)) return true;
+	if (isShadowedByTypeParameter(name, unwrapped)) return false;
+	if (name === "PropertyKey" && isBuiltIn(name, environment, referenceNode, unwrapped)) return true;
 	const alias = visibleBinding(environment.aliases, name, referenceNode)?.node;
 	if (alias === undefined) return false;
 	const nextSubstitutions = aliasSubstitution(alias, unwrapped, substitutions);
@@ -303,11 +365,12 @@ function classifyAliasBroadTarget(type: ESTree.TSType, environment: TypeEnvironm
 	if (name === null) return null;
 	const substitution = substitutions.get(name);
 	if (substitution !== undefined) return isUnappliedReferenceTo(substitution, name) ? null : classifyAliasBroadTarget(substitution, environment, substitutions, resolvingAliases, referenceNode);
-	if (TRANSPARENT_WRAPPERS.has(name) && isBuiltIn(name, environment, referenceNode)) {
+	if (isShadowedByTypeParameter(name, unwrapped)) return null;
+	if (TRANSPARENT_WRAPPERS.has(name) && isBuiltIn(name, environment, referenceNode, unwrapped)) {
 		const wrapped = unwrapped.typeArguments?.params[0];
 		return wrapped === undefined ? null : classifyAliasBroadTarget(wrapped, environment, substitutions, resolvingAliases, referenceNode);
 	}
-	if (name === "Record" && isBuiltIn(name, environment, referenceNode)) {
+	if (name === "Record" && isBuiltIn(name, environment, referenceNode, unwrapped)) {
 		const key = unwrapped.typeArguments?.params[0];
 		return key !== undefined && isBroadMappedKey(key, environment, substitutions, referenceNode) ? { kind: "open dictionary" } : null;
 	}

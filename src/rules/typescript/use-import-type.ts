@@ -2,18 +2,67 @@ import { defineRule } from "@oxlint/plugins";
 
 import type { ESTree, Variable } from "@oxlint/plugins";
 
+const typeSyntaxNodes = new Set([
+	"TSAnyKeyword",
+	"TSBigIntKeyword",
+	"TSBooleanKeyword",
+	"TSClassImplements",
+	"TSConditionalType",
+	"TSConstructorType",
+	"TSFunctionType",
+	"TSCallSignatureDeclaration",
+	"TSConstructSignatureDeclaration",
+	"TSImportType",
+	"TSIndexedAccessType",
+	"TSInferType",
+	"TSInterfaceHeritage",
+	"TSInterfaceBody",
+	"TSInterfaceDeclaration",
+	"TSIntersectionType",
+	"TSIntrinsicKeyword",
+	"TSLiteralType",
+	"TSMappedType",
+	"TSNamedTupleMember",
+	"TSNeverKeyword",
+	"TSNullKeyword",
+	"TSNumberKeyword",
+	"TSObjectKeyword",
+	"TSParenthesizedType",
+	"TSStringKeyword",
+	"TSSymbolKeyword",
+	"TSTemplateLiteralType",
+	"TSThisType",
+	"TSTupleType",
+	"TSTypeLiteral",
+	"TSMethodSignature",
+	"TSPropertySignature",
+	"TSIndexSignature",
+	"TSTypeOperator",
+	"TSTypePredicate",
+	"TSTypeReference",
+	"TSUndefinedKeyword",
+	"TSUnionType",
+	"TSUnknownKeyword",
+	"TSVoidKeyword",
+	"JSDocNonNullableType",
+	"JSDocNullableType",
+	"JSDocUnknownType",
+]);
+
 function isTypePosition(identifier: ESTree.Node): boolean {
 	let current: ESTree.Node | null = identifier.parent;
 	while (current !== null && current.type !== "Program") {
-		if (current.type === "TSTypeQuery") return false;
+		if (current.type === "TSTypeQuery") return true;
 		if (
 			current.type === "TSAsExpression" ||
 			current.type === "TSSatisfiesExpression" ||
-			current.type === "TSInstantiationExpression"
+			current.type === "TSInstantiationExpression" ||
+			current.type === "TSNonNullExpression" ||
+			current.type === "TSParameterProperty"
 		) {
 			return false;
 		}
-		if (current.type.startsWith("TS") || current.type.startsWith("JSDoc")) return true;
+		if (typeSyntaxNodes.has(current.type)) return true;
 		current = current.parent;
 	}
 	return false;

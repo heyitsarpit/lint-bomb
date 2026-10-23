@@ -2,10 +2,13 @@ import { defineRule } from "@oxlint/plugins";
 
 import type { ESTree } from "@oxlint/plugins";
 
+import { createTypeEnvironment, resolveTypeAlias, type TypeEnvironment } from "../../shared/dictionary-types.ts";
+
 import { isPathWithin } from "../../shared/module-path.ts";
 
 type RuleOptions = [{ sourceRoots?: string[] }];
-type TypeSubstitutions = ReadonlyMap<string, ESTree.TSType>;
+type TypeSubstitution = { readonly type: ESTree.TSType; readonly substitutions: TypeSubstitutions };
+type TypeSubstitutions = ReadonlyMap<string, TypeSubstitution>;
 
 type PropertyNode = ESTree.TSPropertySignature | ESTree.PropertyDefinition | ESTree.AccessorProperty;
 
@@ -15,83 +18,79 @@ function unwrapType(type: ESTree.TSType): ESTree.TSType {
 
 function typeReferenceName(type: ESTree.TSTypeReference): string | null {
 	if (type.typeName.type === "Identifier") return type.typeName.name;
-	return type.typeName.type === "TSQualifiedName" ? type.typeName.right.name : null;
+	// A qualified reference has a different binding identity from any same-named
+	// top-level alias; leave it unresolved without a namespace-aware type checker.
+	return null;
 }
 
 function containsNullishTupleElement(
 	element: ESTree.TSTupleElement,
-	aliases: ReadonlyMap<string, ESTree.TSTypeAliasDeclaration>,
+	environment: TypeEnvironment,
 	substitutions: TypeSubstitutions,
-	visitedAliases: ReadonlySet<string>,
+	visitedAliases: ReadonlySet<ESTree.TSTypeAliasDeclaration>,
 ): boolean {
 	if (element.type === "TSOptionalType") return true;
 	if (element.type === "TSNamedTupleMember") {
 		return (
 			element.optional ||
-			containsNullishTupleElement(element.elementType, aliases, substitutions, visitedAliases)
+			containsNullishTupleElement(element.elementType, environment, substitutions, visitedAliases)
 		);
 	}
 	if (element.type === "TSRestType") {
-		return containsNullishTupleElement(element.typeAnnotation, aliases, substitutions, visitedAliases);
+		return containsNullishTupleElement(element.typeAnnotation, environment, substitutions, visitedAliases);
 	}
-	return containsNullishType(element, aliases, substitutions, visitedAliases);
+	return containsNullishType(element, environment, substitutions, visitedAliases);
 }
 
 function containsNullishType(
 	type: ESTree.TSType,
-	aliases: ReadonlyMap<string, ESTree.TSTypeAliasDeclaration>,
+	environment: TypeEnvironment,
 	substitutions: TypeSubstitutions = new Map(),
-	visitedAliases: ReadonlySet<string> = new Set(),
+	visitedAliases: ReadonlySet<ESTree.TSTypeAliasDeclaration> = new Set(),
 ): boolean {
 	const unwrapped = unwrapType(type);
 	if (unwrapped.type === "TSTypeReference") {
 		const name = typeReferenceName(unwrapped);
 		const substitution = name === null ? undefined : substitutions.get(name);
-		const substitutionKey = name === null ? null : `type-parameter:${name}`;
-		if (
-			substitution !== undefined &&
-			substitutionKey !== null &&
-			!visitedAliases.has(substitutionKey)
-		) {
-			return containsNullishType(
-				substitution,
-				aliases,
-				substitutions,
-				new Set([...visitedAliases, substitutionKey]),
-			);
+		if (substitution !== undefined) {
+			return containsNullishType(substitution.type, environment, substitution.substitutions, visitedAliases);
 		}
-		const alias = name === null ? undefined : aliases.get(name);
-		if (alias !== undefined && !visitedAliases.has(name!)) {
-			const nextSubstitutions = new Map(substitutions);
+		const alias = resolveTypeAlias(unwrapped, environment);
+		if (alias !== null && !visitedAliases.has(alias)) {
+			const nextSubstitutions = new Map<string, TypeSubstitution>();
 			for (const [index, parameter] of (alias.typeParameters?.params ?? []).entries()) {
-				const argument = unwrapped.typeArguments?.params[index] ?? parameter.default;
+				const explicitArgument = unwrapped.typeArguments?.params[index];
+				const argument = explicitArgument ?? parameter.default;
 				if (argument !== null && argument !== undefined) {
-					nextSubstitutions.set(parameter.name.name, argument);
+					nextSubstitutions.set(parameter.name.name, {
+						type: argument,
+						substitutions: explicitArgument === undefined ? new Map(nextSubstitutions) : substitutions,
+					});
 				}
 			}
 			return containsNullishType(
 				alias.typeAnnotation,
-				aliases,
+				environment,
 				nextSubstitutions,
-				new Set([...visitedAliases, name!]),
+				new Set([...visitedAliases, alias]),
 			);
 		}
 		return unwrapped.typeArguments?.params.some((argument) =>
-			containsNullishType(argument, aliases, substitutions, visitedAliases),
+			containsNullishType(argument, environment, substitutions, visitedAliases),
 		) ?? false;
 	}
 	if (unwrapped.type === "TSNullKeyword" || unwrapped.type === "TSUndefinedKeyword") return true;
 	if (unwrapped.type === "TSUnionType" || unwrapped.type === "TSIntersectionType") {
 		return unwrapped.types.some((member) =>
-			containsNullishType(member, aliases, substitutions, visitedAliases),
+			containsNullishType(member, environment, substitutions, visitedAliases),
 		);
 	}
 	if (unwrapped.type === "TSArrayType") {
-		return containsNullishType(unwrapped.elementType, aliases, substitutions, visitedAliases);
+		return containsNullishType(unwrapped.elementType, environment, substitutions, visitedAliases);
 	}
 	if (unwrapped.type === "TSTupleType") {
 		return unwrapped.elementTypes.some((element) =>
-			containsNullishTupleElement(element, aliases, substitutions, visitedAliases),
+			containsNullishTupleElement(element, environment, substitutions, visitedAliases),
 		);
 	}
 	return false;
@@ -128,13 +127,13 @@ export const noOptionalDomainPropertiesRule = defineRule({
 	},
 	createOnce(context) {
 		let sourceFile = false;
-		const aliases = new Map<string, ESTree.TSTypeAliasDeclaration>();
+		let environment: TypeEnvironment | null = null;
 		const check = (node: PropertyNode) => {
 			const type = propertyType(node);
 			if (
 				sourceFile &&
 				(node.optional === true ||
-					(type !== null && containsNullishType(type, aliases)))
+					(type !== null && environment !== null && containsNullishType(type, environment)))
 			) {
 				context.report({ node, messageId: "domainProperty" });
 			}
@@ -142,14 +141,7 @@ export const noOptionalDomainPropertiesRule = defineRule({
 
 		return {
 			Program() {
-				aliases.clear();
-				for (const statement of context.sourceCode.ast.body) {
-					const declaration =
-						statement.type === "ExportNamedDeclaration" ? statement.declaration : statement;
-					if (declaration?.type === "TSTypeAliasDeclaration") {
-						aliases.set(declaration.id.name, declaration);
-					}
-				}
+				environment = createTypeEnvironment(context.sourceCode.ast);
 				const option = context.options?.[0];
 				const rawSourceRoots =
 					typeof option === "object" && option !== null && !Array.isArray(option)
