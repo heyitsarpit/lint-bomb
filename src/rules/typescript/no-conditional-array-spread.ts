@@ -41,7 +41,7 @@ export const noConditionalArraySpreadRule = defineRule({
 		},
 		messages: {
 			conditionalArraySpreads:
-				"This array hides a conditional array behind a spread. Build the complete branch directly or use explicit insertion.",
+				"Make this conditional collection selection explicit. Build the complete branch or insert into a fresh local collection, preserving evaluation order and element order.",
 		},
 	},
 	createOnce(context) {

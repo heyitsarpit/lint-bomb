@@ -37,7 +37,7 @@ export const noContextTagRule = defineRule({
 		},
 		messages: {
 			v3Service:
-				"Use the Effect-v4 Context.Service form instead of Context.Tag, Context.GenericTag, or Effect.Service.",
+				"Declare the capability with Effect v4 Context.Service<Self, Contract>()(\"ServiceId\") and provide its implementation through a Layer. Keep operation payloads as arguments and pure transformations as plain functions.",
 		},
 	},
 	createOnce(context) {

@@ -1,7 +1,6 @@
 import { eslintCompatPlugin } from "@oxlint/plugins";
 
 import { noAnonymousDefaultExportRule } from "./rules/typescript/no-anonymous-default-export.ts";
-import { noArrayFilterMapRule } from "./rules/typescript/no-array-filter-map.ts";
 import { noArrayFromThenMapRule } from "./rules/typescript/no-array-from-then-map.ts";
 import { noBivariantCallbackRule } from "./rules/typescript/no-bivariant-callback.ts";
 import { noChainedTypeAssertionsRule } from "./rules/typescript/no-chained-type-assertions.ts";
@@ -79,7 +78,6 @@ import { noParallelDiagnosticErrorsRule } from "./rules/flow-state/no-parallel-d
 const lintBombPlugin = eslintCompatPlugin({
 	meta: { name: "lint-bomb" },
 	rules: {
-		"no-array-filter-map": noArrayFilterMapRule,
 		"no-array-from-then-map": noArrayFromThenMapRule,
 		"no-chained-type-assertions": noChainedTypeAssertionsRule,
 		"no-conditional-empty-object-spread": noConditionalEmptyObjectSpreadRule,

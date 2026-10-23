@@ -45,7 +45,7 @@ export const noBivariantCallbackRule = defineRule({
 		},
 		messages: {
 			bivariantCallback:
-				"This bivarianceHack disables safe callback parameter checking. Use a normal function type so callback inputs remain contravariant.",
+				"This bivarianceHack bypasses safe callback parameter checking. Declare a normal function type so the callback's accepted inputs remain consistent with the values its caller supplies.",
 		},
 	},
 	createOnce(context) {

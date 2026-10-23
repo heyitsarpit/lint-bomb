@@ -38,7 +38,7 @@ export const noArrayFromThenMapRule = defineRule({
 		docs: { description: "Disallow direct Array.from(iterable).map(callback) chains." },
 		messages: {
 			arrayFromThenMap:
-				"Pass the mapping callback directly to `Array.from(iterable, callback)` instead of chaining `.map(callback)`.",
+				"Use Array.from(iterable, callback) to map during collection when behavior is preserved. Retain the separate .map when its callback needs the completed array or when mapping during iteration would change observable effects.",
 		},
 	},
 	createOnce(context) {

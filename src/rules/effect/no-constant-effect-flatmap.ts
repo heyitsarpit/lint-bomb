@@ -123,7 +123,7 @@ export const noConstantEffectFlatMapRule = defineRule({
 		type: "suggestion",
 		docs: { description: "Disallow constant Effect.flatMap continuations that should use Effect.as." },
 		messages: {
-			constant: "This flatMap ignores its input and returns a constant. Use Effect.as(value) to make the intent explicit.",
+			constant: "This flatMap ignores its input and returns a constant success. Use Effect.as(value) to replace success, or Effect.asVoid when deliberately discarding it. Keep Effect.map for pure value-dependent transformations and Effect.flatMap for choosing subsequent Effects.",
 		},
 	},
 	createOnce(context) {

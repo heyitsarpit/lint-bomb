@@ -3,7 +3,18 @@
 Rule targets and messages, including implemented admission, module-state and tagged-model changes.
 Captured-mutation expansion needs a decision; discarded-Effect detection remains proposed.
 
+Prescriptions follow [the examples](examples/). The reviewed rules through `no-direct-process-env`
+are approved; their documented and shipped messages are aligned. Remaining prescriptions await approval, and their Message blocks stay
+unchanged. Deviation notes distinguish documented messages from shipped diagnostics in `src/rules/`.
+
 ## no-anonymous-default-export
+
+### Prescription
+
+Give exported behavior a meaningful name. Use a named export or named default declaration so
+consumers can identify the boundary.
+
+**Message deviation:** None. The approved prescription and both messages are aligned.
 
 **Target**
 
@@ -15,21 +26,17 @@ export default () => 1;
 
 **Message**
 
-Use a named export or a named default declaration so this module's public owner is discoverable.
-
-## no-array-filter-map
-
-**Target**
-
-```ts
-[].filter(active).map(email);
-```
-
-**Message**
-
-Avoid consecutive array `{{first}}` and `{{second}}` passes. Prefer `.values().{{first}}(...).{{second}}(...).toArray()` where iterator helpers are supported, or a single `flatMap`/locally mutating reducer. Preserve callback ordering, indexes, and filtering semantics.
+Give this export a meaningful name. Use a named export or named default declaration so consumers can identify the operation or value.
 
 ## no-array-from-then-map
+
+### Prescription
+
+Use Array.from(iterable, callback) when mapping can happen during collection without changing
+behavior. Materialize first when mapping depends on the completed array or the original iteration
+order of effects.
+
+**Message deviation:** None. The approved prescription and both messages are aligned.
 
 **Target**
 
@@ -39,9 +46,16 @@ const values = Array.from(iterable).map(callback);
 
 **Message**
 
-Pass the mapping callback directly to `Array.from(iterable, callback)` instead of chaining `.map(callback)`.
+Use Array.from(iterable, callback) to map during collection when behavior is preserved. Retain the separate .map when its callback needs the completed array or when mapping during iteration would change observable effects.
 
 ## no-bivariant-callback
+
+### Prescription
+
+Preserve the relationship between the callback input and the values its caller may supply. Declare a
+normal function type instead of bypassing parameter checking with an indexed method signature.
+
+**Message deviation:** None. The approved prescription and both messages are aligned.
 
 **Target**
 
@@ -51,9 +65,17 @@ type Callback<A, B> = { bivarianceHack(args: A): B }["bivarianceHack"];
 
 **Message**
 
-This bivarianceHack disables safe callback parameter checking. Use a normal function type so callback inputs remain contravariant.
+This bivarianceHack bypasses safe callback parameter checking. Declare a normal function type so the callback's accepted inputs remain consistent with the values its caller supplies.
 
 ## no-chained-type-assertions
+
+### Prescription
+
+Preserve type evidence through the transformation instead of erasing and asserting it back. Keep
+inference or generic relationships. For external input, derive the admitted type from its Schema and
+decode at admission.
+
+**Message deviation:** None. The approved prescription and both messages are aligned.
 
 **Target**
 
@@ -63,9 +85,17 @@ const value = input as const as string;
 
 **Message**
 
-This assertion chain discards type evidence. Preserve the precise type; for untrusted input, define a Schema and decode it once at admission.
+This assertion chain replaces type evidence with assertions. Preserve the inferred type or generic relationship; for external input, derive the admitted type from its Schema and decode once at admission.
 
 ## no-conditional-array-spread
+
+### Prescription
+
+Make collection selection visible through complete branches or explicit insertion into a fresh local
+collection. Keep evaluation order and element order unchanged. This is a readability convention, not
+proof that conditional spread is incorrect.
+
+**Message deviation:** None. The approved prescription and both messages are aligned.
 
 **Target**
 
@@ -75,9 +105,17 @@ const values = [...(condition ? [] : [enabled])];
 
 **Message**
 
-This array hides a conditional array behind a spread. Build the complete branch directly or use explicit insertion.
+Make this conditional collection selection explicit. Build the complete branch or insert into a fresh local collection, preserving evaluation order and element order.
 
 ## no-conditional-empty-object-spread
+
+### Prescription
+
+Construct a complete value for each alternative. Model meaningful states with their required fields;
+use Option for independent domain absence. Preserve omission when an external protocol distinguishes
+it from a present field.
+
+**Message deviation:** None. The approved prescription and both messages are aligned.
 
 **Target**
 
@@ -87,9 +125,17 @@ const value = { ...(condition ? {} : { enabled: true }) };
 
 **Message**
 
-This conditional spread hides an object variant or optional omission. Build the complete object in explicit branches.
+Build complete object alternatives in explicit branches. For domain data, use Data.TaggedEnum for trusted state variants, Schema-owned variants at admission, or Option for independent absence. Preserve wire omission when the protocol distinguishes it from a present field.
 
 ## no-constant-effect-flatmap
+
+### Prescription
+
+Use Effect.as for a constant success replacement and Effect.asVoid to discard success. Keep
+Effect.map for pure value-dependent transformations and Effect.flatMap for choosing subsequent
+Effects.
+
+**Message deviation:** None. The approved prescription and both messages are aligned.
 
 **Target**
 
@@ -100,9 +146,17 @@ Effect.flatMap(() => Effect.succeed(false));
 
 **Message**
 
-This flatMap ignores its input and returns a constant. Use Effect.as(value) to make the intent explicit.
+This flatMap ignores its input and returns a constant success. Use Effect.as(value) to replace success, or Effect.asVoid when deliberately discarding it. Keep Effect.map for pure value-dependent transformations and Effect.flatMap for choosing subsequent Effects.
 
 ## no-context-tag
+
+### Prescription
+
+Declare an injectable capability with Context.Service<Self, Contract> and an explicit operation
+contract. Supply implementations through Layers. Keep operation payloads as arguments and pure
+transformations as plain functions.
+
+**Message deviation:** None. The approved prescription and both messages are aligned.
 
 **Target**
 
@@ -113,9 +167,17 @@ Context.Tag("Service");
 
 **Message**
 
-Use Effect v4 Context.Service&lt;Self, Contract&gt;()("ServiceId") for the capability contract. Provide its implementation through a Layer.
+Declare the capability with Effect v4 Context.Service<Self, Contract>()("ServiceId") and provide its implementation through a Layer. Keep operation payloads as arguments and pure transformations as plain functions.
 
 ## no-direct-process-env
+
+### Prescription
+
+Read configuration at application composition or Service construction through Config and
+ConfigProvider. Reuse Schema constraints with Config.schema. Pass typed settings inward or capture
+them in the owning Service Layer.
+
+**Message deviation:** None. The approved prescription and both messages are aligned.
 
 **Target**
 
@@ -127,9 +189,20 @@ const value = process.env.VALUE;
 
 **Message**
 
-Load validated configuration with Config.schema at the configured composition boundary. Pass typed settings as arguments or provide them through a Service Layer; do not read process.env inside domain code.
+Load validated configuration through Config and ConfigProvider at application composition or configured Service construction. Reuse Schema constraints with Config.schema, then pass typed settings inward or capture them in the owning Service Layer instead of reading process.env in domain code.
 
 ## no-eager-stateful-effect-succeed
+
+### Prescription
+
+Keep execution-time state changes inside executed Effect callbacks. Prefer an existing Effect-native
+operation; otherwise use Effect.sync for synchronous work. Pure value construction can remain in
+Effect.succeed. Do not wrap a native lazy Effect constructor merely because it allocates when
+executed.
+
+**Message deviation:** Both messages broadly align. They do not explicitly distinguish an inert
+native Effect constructor from execution-time mutation; the detector cannot establish ownership from
+syntax alone.
 
 **Target**
 
@@ -144,6 +217,14 @@ This argument is evaluated before Effect.succeed runs. If it changes owner state
 
 ## no-effect-promise
 
+### Prescription
+
+Prefer an Effect-native dependency. Adapt an unavoidable foreign Promise once with object-form
+Effect.tryPromise, translating rejection into the adapter contract. Keep subsequent domain
+composition Effect-native.
+
+**Message deviation:** None. The documented and shipped messages follow this prescription.
+
 **Target**
 
 ```ts
@@ -156,6 +237,16 @@ Effect.promise(() => Promise.resolve(1));
 Effect.promise is forbidden. Make the operation Effect-native; use Effect.tryPromise({ try, catch }) only for unavoidable Promise interop.
 
 ## no-effect-ref-read-then-write
+
+### Prescription
+
+When a decision depends on current shared state, read, decide, and publish together through
+Ref.modify. Use Ref.update for a pure state-only transition. Keep external effects outside the
+transition, as the reservation owner does in [booking.ts](examples/booking.ts).
+
+**Message deviation:** Both messages omit the dependency condition. A get followed syntactically by
+a set does not prove a read-derived write, concurrent access, or missing external serialization. The
+repair must preserve the owner contract.
 
 **Target**
 
@@ -174,6 +265,16 @@ const increment = (state: Ref.Ref<number>) =>
 Separate Ref.get and Ref.set can lose concurrent updates. Use Ref.update for a state-only transition or Ref.modify when returning a result.
 
 ## no-effect-runner-in-domain
+
+### Prescription
+
+Return composable Effects from domain boundaries and yield them inside existing workflows. Supply
+dependencies through Layers. Execute the assembled program at its host boundary; own and dispose a
+ManagedRuntime when the host needs repeated calls.
+
+**Message deviation:** The documented messages cover composition and execution ownership. The
+shipped messages omit dependency wiring and lifetime ownership; these remain obligations at the
+host.
 
 **Target**
 
@@ -196,6 +297,14 @@ Yield this Effect instead of starting another runtime inside the workflow. Keep 
 
 ## no-empty-context-make-unsafe
 
+### Prescription
+
+Construct an empty Context with Context.empty. Use capability-aware Context construction for
+populated contexts; reserve unsafe construction for an adapter with an established map contract.
+
+**Message deviation:** Both messages allow a validated populated map, but omit the preference for
+capability-aware construction before an unsafe constructor.
+
 **Target**
 
 ```ts
@@ -209,6 +318,14 @@ Use Context.empty() for an empty context. Reserve Context.makeUnsafe for a popul
 
 ## no-escape-hatch-assertion
 
+### Prescription
+
+Keep precise inferred types, generic relationships, and named protocols. Decode unknown external
+data through Schema. Isolate unavoidable erasure in a documented adapter; do not revalidate trusted
+values merely to eliminate a cast.
+
+**Message deviation:** None. The documented and shipped messages follow this prescription.
+
 **Target**
 
 ```ts
@@ -220,6 +337,16 @@ const value = input as any;
 This assertion erases type evidence. Preserve the inferred type or generic; decode untrusted data with Schema at its boundary. Isolate any required erasure in a documented adapter.
 
 ## no-excessive-cognitive-complexity
+
+### Prescription
+
+Simplify decisions or extract a boundary that owns a coherent concern, invariant, or reusable
+transformation. Keep ordering and workflow policy visible at composition. Preserve related state
+transitions together; do not extract helpers solely to reduce the metric.
+
+**Message deviation:** The documented message names coherent responsibilities. The shipped message
+requests named helpers without that constraint, which can hide control flow instead of simplifying
+it. The threshold remains a review signal.
 
 **Target**
 
@@ -239,6 +366,16 @@ Function {{name}} has cognitive complexity {{complexity}} (threshold {{threshold
 
 ## no-expect-in-if
 
+### Prescription
+
+Make the required test observation unavoidable. Assert the expected outcome before inspecting its
+case-specific fields. If conditional observations are intentional, assert their required count or
+occurrence.
+
+**Message deviation:** Both messages permit any unconditional assertion or assertion counter. An
+unrelated assertion does not establish that the required branch observation happened. The detector
+checks a narrower syntactic condition.
+
 **Target**
 
 File: `/project/src/example.test.ts`.
@@ -255,6 +392,16 @@ This test's only assertion is inside an if and may never run. Add an uncondition
 
 ## no-expected-failure-as-defect
 
+### Prescription
+
+Classify failure by the operation contract. Use Effect.fail for expected domain rejection and
+Effect.die for invariant defects. Preserve an existing complete Cause when propagating it with
+Effect.failCause; do not classify expectedness by an Error class name.
+
+**Message deviation:** Both messages preserve the contract-based distinction. The shipped message
+does not explain that failCause propagates an existing Cause; its Error-name heuristic cannot prove
+the classification.
+
 **Target**
 
 ```ts
@@ -267,6 +414,15 @@ Effect.die(mailboxAdmissionFailure("closed"));
 Review this defect encoding against the owner contract. Use Effect.fail for expected errors or Effect.failCause when propagating an existing Cause. Reserve Effect.die for invariant defects.
 
 ## no-explicit-any
+
+### Prescription
+
+Preserve the value contract with a generic, inferred type, or named protocol. Keep unknown at
+external admission and decode with Schema. Confine necessary type erasure to a documented adapter.
+
+**Message deviation:** The documented message includes Schema admission. The shipped message permits
+unknown at an input boundary without stating the decoding obligation; unknown must not become the
+downstream protocol.
 
 **Target**
 
@@ -282,6 +438,15 @@ This explicit any erases the value contract. Preserve a generic or named protoco
 
 ## no-for-each
 
+### Prescription
+
+Use for...of for plain imperative iteration so ordering and control flow stay visible. For Effectful
+traversal, compose Effect.forEach with an explicit concurrency policy. Do not replace Effect
+composition with an unexecuted loop of Effects.
+
+**Message deviation:** Both messages only prescribe for...of. The rule already exempts
+Effect.forEach, but the message omits the Effectful traversal alternative.
+
 **Target**
 
 ```ts
@@ -293,6 +458,14 @@ items.forEach((item) => consume(item));
 Use a `for...of` loop instead of `.forEach(...)`. This keeps control flow and async behavior visible.
 
 ## no-generic-utility-module
+
+### Prescription
+
+Name a module after its coherent responsibility or protocol. Extract a module for meaningful
+knowledge, reuse, or ownership; renaming a mixed utility collection alone does not establish
+cohesion.
+
+**Message deviation:** None. The documented and shipped messages follow this prescription.
 
 **Target**
 
@@ -307,6 +480,15 @@ export const parseValue = () => 1;
 Name this module after the domain concept it owns instead of using a generic utility filename.
 
 ## no-god-service-shape
+
+### Prescription
+
+Review whether operations serve one cohesive capability. Split independent authority or lifetimes
+into explicit Service contracts and compose their Layers. Keep operations together when their shared
+invariants require one owner.
+
+**Message deviation:** Both messages demand a split from member count alone. Count does not
+establish independent capabilities; splitting one invariant owner can make the design less correct.
 
 **Target**
 
@@ -340,6 +522,16 @@ interface LargeService {
 
 ## no-implicit-effect-concurrency
 
+### Prescription
+
+Choose traversal concurrency explicitly at the composition site. Use 1 for serial execution, a
+finite budget for bounded parallel work, or unbounded only as a deliberate application policy. State
+ownership must enforce correctness independently of that choice.
+
+**Message deviation:** The shipped message requests explicitness and permits all supported choices.
+The documented message only names serial or finite budgets, despite stating that the detector does
+not require finiteness. It should retain the approved unbounded option.
+
 **Target**
 
 ```ts
@@ -352,6 +544,13 @@ Effect.all(items);
 Effect.{{method}} runs sequentially by default. Pass an explicit { concurrency } option: use 1 for serial work or a finite application budget for independent work. This rule checks explicitness, not whether the budget is finite.
 
 ## no-inline-import-type-query
+
+### Prescription
+
+Declare reusable type dependencies with named import type declarations. Keep the dependency visible
+at module scope. Preserve declaration-file and generated-code exceptions.
+
+**Message deviation:** None. The documented and shipped messages follow this prescription.
 
 **Target**
 
@@ -366,6 +565,16 @@ type Snapshot = import("../api/types.js").FlowResourceSnapshot;
 Replace this inline import type query with a named `import type` declaration. Declaration and generated files are exempt.
 
 ## no-inward-module-dependency
+
+### Prescription
+
+Keep configured dependency direction explicit. Core consumers depend on the required protocol or
+capability contract; application composition selects implementations. Use Layer wiring for Effect
+Services without inventing Services for pure values.
+
+**Message deviation:** The documented message includes conditional Layer wiring. The shipped message
+only suggests a narrow port or outward composition and leaves the concrete Effect pattern
+unspecified.
 
 **Target**
 
@@ -386,6 +595,15 @@ Core code must not import the configured boundary {{root}}. Depend on a narrow c
 
 ## no-known-value-widening
 
+### Prescription
+
+Preserve inferred fields, literal relationships, and generic information through use. Use satisfies
+to check compatibility without replacing inference. Keep an explicit named contract when that
+abstraction is intentional; do not replace valid finite-key dictionaries merely because they use
+Record.
+
+**Message deviation:** None. The documented and shipped messages follow this prescription.
+
 **Target**
 
 ```ts
@@ -397,6 +615,16 @@ const labels: Record<string, string> = { save: "Save" };
 The explicit {{target}} type on {{subject}} discards known type evidence. Keep inference, validate with `satisfies`, or use a named owner contract.
 
 ## no-large-production-file
+
+### Prescription
+
+Review cohesion and the number of concerns a reader must trace. Split independent responsibilities
+at meaningful boundaries when justified. Keep one invariant owner intact; line count alone does not
+justify more files.
+
+**Message deviation:** The documented message follows this prescription. The shipped message equates
+cohesion with one owner, although a pure module may need no state owner and a coherent composite may
+coordinate several.
 
 **Target**
 
@@ -417,6 +645,14 @@ This source module is {{lines}} lines long. Review whether its responsibilities 
 
 ## no-local-definite-assignment
 
+### Prescription
+
+Construct the value at declaration or return it from explicit control flow. Let TypeScript establish
+assignment before use rather than suppressing the uninitialized state with a definite-assignment
+assertion.
+
+**Message deviation:** None. The documented and shipped messages follow this prescription.
+
 **Target**
 
 ```ts
@@ -429,6 +665,16 @@ app = createApp();
 This local definite-assignment assertion hides an uninitialized state. Initialize the variable at its declaration or restructure the control flow so TypeScript can prove assignment.
 
 ## no-manual-effect-error-tag
+
+### Prescription
+
+Recover selected expected errors with Effect.catchTag or catchTags; use catchReason or catchReasons
+for supported nested reasons. Translate error vocabularies with mapError. Preserve the original
+fallback, failure channels, and interruption behavior.
+
+**Message deviation:** Both messages identify the recovery APIs, but omit preservation of fallback
+behavior. A broad catch may have a meaningful default branch; replacing only its named cases can
+change the contract.
 
 **Target**
 
@@ -445,6 +691,16 @@ Use Effect.catchReason or Effect.catchReasons instead of manually discriminating
 
 ## no-manual-tag-comparison
 
+### Prescription
+
+Use the admitted representation's own guard for a case test and its matcher for dispatch. Choose
+Option, Result, or Exit helpers; enum.$is/$match for Data models; schema.isAnyOf/match for Schema
+models. Use Match for other admitted unions. [style.ts](examples/style.ts) demonstrates these roles.
+
+**Message deviation:** The documented messages largely align, but omit Exit. The shipped messages
+prescribe generic Match or Predicate.isTagged even for recognized Option and Result values. Detector
+coverage of model-owned variants is limited and must not be implied by the prescription.
+
 **Target**
 
 ```ts
@@ -459,6 +715,14 @@ For a case test, use the representation’s guard, such as Option.isSome, Result
 Use the representation’s exhaustive matcher: enum.$match, schema.match, Option.match, or Result.match; use Match for other admitted tagged unions. Preserve all existing cases.
 
 ## no-module-level-mutable-state
+
+### Prescription
+
+Allocate mutable application instances inside their owning Service Layer. Expose domain operations
+instead of storage handles, and share instances through Layer composition. Keep Service identities,
+lazy Layers, static tables, and private synchronous initialization at module scope when appropriate.
+
+**Message deviation:** None. The documented and shipped messages follow this prescription.
 
 **Target**
 
@@ -483,6 +747,16 @@ This module-level state is mutated by application operations. Allocate it inside
 
 ## no-module-mocking
 
+### Prescription
+
+Test the unchanged consumer and real internal owners. Replace a named external capability through
+its existing contract; supply an alternative Layer for an Effect Service. Keep test state fresh
+unless shared ownership is intentional.
+
+**Message deviation:** The documented message identifies the real contract and unchanged consumer.
+The shipped message offers interfaces, Layers, or test implementations without limiting substitution
+to a justified dependency seam.
+
 **Target**
 
 File: `/project/src/example.test.ts`.
@@ -498,6 +772,15 @@ Provide an alternative implementation through the real dependency contract. For 
 
 ## no-nested-conditional-expression
 
+### Prescription
+
+Name an intermediate decision or use explicit control flow when nested conditions obscure policy. If
+the branches represent domain cases, use the existing model's matcher. Preserve branch laziness and
+evaluation order.
+
+**Message deviation:** Both messages prescribe control flow or a named decision, but omit an
+existing domain matcher as an alternative and do not state the evaluation-order obligation.
+
 **Target**
 
 ```ts
@@ -509,6 +792,17 @@ const value = (enabled ? first : second) ? one : two;
 Do not nest a conditional expression inside another conditional. Use explicit control flow or name the intermediate decision.
 
 ## no-nullish-function-contracts
+
+### Prescription
+
+Represent meaningful absence with required Option inputs or outputs. Use Result for pure rejection
+and Effect's E channel for execution failure. Express distinct operations explicitly when
+appropriate. Treat defaulted-parameter bans as convention; a default alone does not establish
+absence or failure.
+
+**Message deviation:** The documented message still conflates defaults with implicit absence. The
+shipped message additionally recommends Either, outside the chosen Effect v4 surface. Neither should
+imply that every default requires a failure channel.
 
 **Target**
 
@@ -524,6 +818,14 @@ Function contract {{name}} leaves absence or defaults implicit. Use required Opt
 
 ## no-numeric-duration
 
+### Prescription
+
+Make elapsed units explicit with Duration constructors or unit-tagged duration strings. Keep retry
+policy in Schedule and read time through Clock. Use TestClock for deterministic elapsed-time tests;
+unit spelling alone does not establish timing correctness.
+
+**Message deviation:** None. The documented and shipped messages follow this prescription.
+
 **Target**
 
 ```ts
@@ -537,6 +839,16 @@ Bare numeric durations hide their unit. Use Duration.seconds/millis or a unit-ta
 
 ## no-object-freeze
 
+### Prescription
+
+Keep ordinary internal trusted values plain. At retention and publication boundaries, establish the
+required ownership guarantee through controlled access and appropriate copying. Retain runtime
+freezing when the contract requires it; shallow freeze alone does not isolate nested mutable values.
+
+**Message deviation:** The documented message permits removal or justified freezing but omits
+ownership mechanisms and shallow-freeze limits. The shipped message only asks for review and names
+possible exceptions, without offering a repair.
+
 **Target**
 
 ```ts
@@ -549,6 +861,17 @@ Review this Object.freeze call against its ownership guarantee. Remove unnecessa
 
 ## no-object-iteration-result-cast
 
+### Prescription
+
+Preserve established collection value types with typed Record or Struct operations instead of
+recreating them with a cast. Decode external elements only at their actual admission boundary. An
+assertion justified by preserved facts requires a specific safety argument; it does not require
+repeated validation.
+
+**Message deviation:** The documented message distinguishes preservation from external admission.
+The shipped message asks for per-element schema or predicate admission even when the source is
+already trusted, contradicting downstream reuse of established facts.
+
 **Target**
 
 ```ts
@@ -560,6 +883,15 @@ const values = Object.values(definition) as EventToken[];
 This collection assertion recreates element types lost during iteration. Preserve the typed collection or admit external elements with Schema before constructing it.
 
 ## no-object-type
+
+### Prescription
+
+Describe the facts consumers actually need through a named protocol or preserved generic
+relationship. Avoid the broad object keyword in configured application contracts. A type name alone
+does not make an equally broad contract useful.
+
+**Message deviation:** Both messages suggest a named owner or domain contract, but omit generics for
+reusable transformations. Pure values need no state owner.
 
 **Target**
 
@@ -577,6 +909,16 @@ The TypeScript `object` type is forbidden. Use a named owner type or an explicit
 
 ## no-optional-domain-properties
 
+### Prescription
+
+Use a required Option for independent absence. Put state-specific required fields in their tagged
+variant. Normalize wire omission, null, and undefined through Schema only when they share one
+meaning; preserve distinctions required by the protocol.
+
+**Message deviation:** The documented message offers variants but recommends
+OptionFromOptionalNullOr without the shared-meaning condition. The shipped message only offers
+Option and omits both variant modeling and wire-boundary normalization.
+
 **Target**
 
 File: `/project/packages/flow-state/src/core/api/value.ts`.
@@ -592,6 +934,13 @@ interface Value {
 Use a required Option&lt;T&gt; for independent absence. If the field belongs only to one state, make it required in that tagged variant. Normalize optional/nullish wire input with Schema.OptionFromOptionalNullOr.
 
 ## no-package-dist-or-self-import-in-src
+
+### Prescription
+
+Import the owning source module directly from package internals. Keep public entrypoints as consumer
+routes and generated output as build output. Configure package boundaries explicitly.
+
+**Message deviation:** None. The documented and shipped messages follow this prescription.
 
 **Target**
 
@@ -613,6 +962,16 @@ Package source must not import built dist output. Import the owning source modul
 
 ## no-parallel-diagnostic-errors
 
+### Prescription
+
+Within Flow State's configured diagnostic architecture, extend the canonical Diagnostic
+representation and its owned projectors. Outside that project contract, use domain Data.TaggedError
+values internally and Schema.TaggedError for encoded contracts. Do not impose Diagnostic on generic
+consumers.
+
+**Message deviation:** None within its Flow State-only scope. The project-specific message must
+remain scoped; the generic Promise-adapter rule must not inherit its Diagnostic prescription.
+
 **Target**
 
 File: `/project/packages/flow-state-rewrite/src/feature.ts`.
@@ -629,6 +988,16 @@ Do not define another Flow State error type. Use Diagnostic; add a diagnostic co
 
 ## no-promise-microtask-barrier
 
+### Prescription
+
+Wait for a contract-owned readiness or completion signal, such as Deferred.await. Control elapsed
+Effect time with TestClock. Advancing time or yielding a microtask does not independently prove that
+a lifecycle transition occurred.
+
+**Message deviation:** The documented message names Deferred and TestClock with their distinct
+roles. The shipped message only mentions a lifecycle signal or deterministic scheduler and leaves
+the concrete Effect tools unspecified.
+
 **Target**
 
 File: `/project/src/example.test.ts`.
@@ -644,6 +1013,14 @@ async function flush() {
 A microtask turn does not prove readiness. Await an explicit lifecycle signal, such as Deferred.await; use TestClock to control elapsed time rather than scheduler progress.
 
 ## no-public-entrypoint-export-drift
+
+### Prescription
+
+Declare public exports explicitly and import their internal owners directly. Keep separate public
+routes independent so internal additions cannot silently expand another route. Configure the actual
+entrypoints explicitly.
+
+**Message deviation:** None. The documented and shipped messages follow this prescription.
 
 **Target**
 
@@ -665,6 +1042,16 @@ Public entrypoints must not compose through another public entrypoint. Import th
 
 ## no-public-runtime-infrastructure
 
+### Prescription
+
+Keep invariant-preserving state and execution controls behind their owner. Expose meaningful
+commands, observations, and lifecycle operations. A public Stream or Effect can be a valid
+observation protocol; its type or name alone does not prove an infrastructure leak.
+
+**Message deviation:** Both messages suggest domain operations, but the documented message directs
+all detected handles to become private. The shipped review wording is less categorical. Preserve
+intentionally public observation and lifecycle contracts.
+
 **Target**
 
 ```ts
@@ -680,6 +1067,16 @@ export interface Engine {
 Review this infrastructure handle exported through a public route. Keep it private to its owner and expose domain commands, observations, drain, or shutdown instead.
 
 ## no-raw-try-catch
+
+### Prescription
+
+Use Schema parsers for admission and Result for pure expected rejection. Adapt an unavoidable
+throwing synchronous foreign API with object-form Effect.try and a declared error mapping. Prefer
+existing Effect-native operations; do not introduce Effect around a total pure transformation.
+
+**Message deviation:** The documented message supplies the boundary-specific choices. The shipped
+message only says Result or an Effect boundary, which can encourage arbitrary wrappers or treating
+Result as an exception catcher.
 
 **Target**
 
@@ -699,6 +1096,16 @@ Use Schema for admission and Result for pure expected failure. For an unavoidabl
 
 ## no-readonly
 
+### Prescription
+
+Keep internal trusted records plain unless the contract needs immutability. Preserve required public
+readonly guarantees. Protect retained facts through ownership and detached publication where
+required; readonly syntax alone does not provide runtime isolation.
+
+**Message deviation:** The documented message gives removal and preservation choices but omits
+runtime ownership. The shipped message only requests review. Neither should prescribe Data solely to
+replace readonly spelling.
+
 **Target**
 
 ```ts
@@ -710,6 +1117,16 @@ type Value = { readonly value: string };
 Review this readonly declaration against its public contract and owner boundary. Remove redundant annotations; retain readonly when the observable contract requires it.
 
 ## no-reduce-accumulator-copy
+
+### Prescription
+
+Avoid repeatedly copying a growing accumulator. Mutate a fresh local builder before publication, or
+use a collection operation with the required output and traversal semantics. Never mutate
+caller-owned or already-published state merely to remove copies.
+
+**Message deviation:** Both messages identify fresh local mutation, but offer iterator pipelines or
+flatMap without checking the output contract. Those alternatives do not directly replace every
+record-building reduction.
 
 **Target**
 
@@ -723,6 +1140,16 @@ Do not copy the reducer accumulator on every iteration; growing copies can cause
 
 ## no-redundant-readonly-wrapper
 
+### Prescription
+
+Use one readonly representation when the public contract requires it. For ordinary internal records,
+remove unnecessary qualification under the same ownership policy as no-readonly. Coordinate
+diagnostics so the suggested correction does not trigger a conflicting rule.
+
+**Message deviation:** Both messages recommend Readonly or readonly properties without the ownership
+decision. Both alternatives also trigger no-readonly, leaving the consumer without a consistent
+repair.
+
 **Target**
 
 ```ts
@@ -734,6 +1161,15 @@ type Value = Readonly<{ readonly value: string }>;
 This Readonly wrapper duplicates readonly members. Choose either Readonly&lt;{ ... }&gt; or readonly properties.
 
 ## no-reflect-apply
+
+### Prescription
+
+Call through a typed function contract so argument and result relationships remain visible. Model
+unavoidable dynamic dispatch at an explicit adapter. Preserve receiver binding when replacing
+Reflect.apply; a direct unbound call may change behavior.
+
+**Message deviation:** Both messages recommend a typed call or named interface, but omit receiver
+binding. The repair must preserve the original this argument when it is meaningful.
 
 **Target**
 
@@ -747,6 +1183,16 @@ Replace `Reflect.apply` with a typed function call. Model dynamic dispatch behin
 
 ## no-reflect-get
 
+### Prescription
+
+Use typed property access on an established protocol. Decode unknown input at admission; preserve
+generic key/value relationships for trusted dynamic access. Do not revalidate a trusted object
+merely because its key is selected dynamically.
+
+**Message deviation:** Both messages say to parse dynamic input without distinguishing unknown
+external data from trusted dynamic keys. They should preserve the established protocol in the latter
+case.
+
 **Target**
 
 ```ts
@@ -759,6 +1205,16 @@ Replace `Reflect.get` with typed property access. Parse dynamic input into a nam
 
 ## no-runtime-typeof
 
+### Prescription
+
+Keep the runtime typeof ban. Admit external data with Schema, then use the existing model's guards
+or matchers. For trusted local narrowing, use suitable Predicate, Option, or Result helpers. A
+type-inspection expression is not evidence that the value crossed an external boundary.
+
+**Message deviation:** Both messages frame typeof as a boundary-validation issue and omit local
+narrowing alternatives. The rule also targets non-check expressions, such as storing typeof, so the
+message must not claim every target is an admission check.
+
 **Target**
 
 ```ts
@@ -770,6 +1226,15 @@ const kind = typeof value;
 This typeof check establishes a representation, not a domain contract. Decode external input once with its Schema, then branch on admitted variants or domain values.
 
 ## no-service-shape-parameter-extraction
+
+### Prescription
+
+Declare the capability operation contract explicitly in Context.Service<Self, Contract>. Let the
+Layer implementation satisfy that contract and infer its construction dependencies. Do not recover
+the public contract indirectly from the Service.of constructor machinery.
+
+**Message deviation:** The documented message gives the concrete Service declaration. The shipped
+message only requests an explicit service type, without naming that declaration pattern.
 
 **Target**
 
@@ -785,6 +1250,16 @@ Declare the capability contract directly in Context.Service&lt;Self, Contract&gt
 
 ## no-shallow-json-domain-cast
 
+### Prescription
+
+Declare one Schema.fromJsonString codec for the JSON protocol and derive reusable decoders and
+encoders as needed. Use Effect parsers in workflows or Result parsers for synchronous admission.
+Reuse schema-aware HTTP or storage adapters when they already own decoding.
+
+**Message deviation:** The documented message names the codec and parser choices. The shipped
+message offers Schema or a security decoder without the codec pattern. The detector also reports
+bare JSON.parse assignments, so it cannot claim every target already returns a domain type.
+
 **Target**
 
 ```ts
@@ -797,6 +1272,14 @@ This JSON.parse path does not establish an admitted domain value. Define a Schem
 
 ## no-shape-in-symbol-names
 
+### Prescription
+
+Name application symbols for their responsibility or protocol meaning. Treat the configured naming
+ban as a project convention; a word alone cannot establish duplicated authority or incorrect data
+modeling.
+
+**Message deviation:** None. The documented and shipped messages follow this prescription.
+
 **Target**
 
 ```ts
@@ -808,6 +1291,15 @@ const shapeValue = 1;
 Rename symbol "{{name}}" for its domain role; "shape" describes structure rather than ownership.
 
 ## no-staged-object-assign
+
+### Prescription
+
+Compute derived fields before constructing a complete value. Return one object literal when
+construction does not require observable intermediate mutation. Preserve property precedence and any
+meaningful source-evaluation behavior.
+
+**Message deviation:** Both messages prescribe one literal without stating the property-precedence
+and evaluation obligations. The replacement must not change the construction contract.
 
 **Target**
 
@@ -825,6 +1317,18 @@ Do not stage object construction through repeated Object.assign calls. Compute d
 ## no-stateful-effect-construction [MODIFY — NEEDS DECISION]
 
 The captured-collection extension is on hold pending a user decision. Existing checks remain in place.
+
+### Prescription
+
+Defer execution-time changes to captured owner state inside Effect.sync or an executed generator.
+Use Effect.suspend for a factory returning another Effect. Keep fresh local builders and native lazy
+constructors free of unnecessary wrappers. The proposed captured-collection expansion remains
+unapproved.
+
+**Message deviation:** The documented messages distinguish local builders and the relevant execution
+APIs. The shipped message names only owner claims, reservations, or cancellation and does not
+explain the local-construction exception. Neither message establishes detector coverage of arbitrary
+collection mutations.
 
 **Target**
 
@@ -869,6 +1373,16 @@ factory. Local construction builders need no extra wrapper.
 
 ## no-swallowed-cleanup-error
 
+### Prescription
+
+Keep cleanup failures observable in tests. Await successful cleanup directly; assert an expected
+rejection explicitly. For Effect cleanup, inspect Effect.exit when defects, interruption, or
+combined causes are part of the tested contract.
+
+**Message deviation:** The documented message includes Effect.exit and complete Cause handling. The
+shipped message only mentions expected failure or rejected Promises. This remains a test-only rule,
+without the rejected production-cleanup expansion.
+
 **Target**
 
 File: `/project/src/example.test.ts`.
@@ -883,6 +1397,14 @@ This cleanup rejection is converted to success, so the test cannot detect failed
 
 ## no-ternary-iife
 
+### Prescription
+
+Express branch-local work through ordinary control flow or a meaningful named boundary. Keep branch
+evaluation lazy and preserve its result; avoid an immediately invoked wrapper whose only role is
+fitting statements into an expression.
+
+**Message deviation:** None. The documented and shipped messages follow this prescription.
+
 **Target**
 
 ```ts
@@ -894,6 +1416,16 @@ const value = enabled ? (() => buildValue())() : fallback;
 Move this immediately invoked function out of the conditional expression and use explicit control flow.
 
 ## no-throw-in-effect-gen
+
+### Prescription
+
+Represent expected failure with Effect.fail and a declared domain error. Use Effect.die for an
+invariant defect. Native throws become defects outside the typed E channel; they do not inherently
+bypass Effect finalizers.
+
+**Message deviation:** The documented message correctly focuses on the typed error channel. The
+shipped message couples recovery, interruption, and cleanup to the replacement and can imply that
+native throw bypasses cleanup. Keep that distinction explicit.
 
 **Target**
 
@@ -909,6 +1441,16 @@ Effect.gen(function* () {
 Yield Effect.fail with a tagged error for expected failure, or Effect.die for an invariant defect. Native throw bypasses the typed error channel.
 
 ## no-unjustified-effect-try-promise
+
+### Prescription
+
+Prefer Effect-native dependencies. At an unavoidable foreign Promise seam, use Effect.tryPromise({
+try, catch }) and document the constraint. Translate rejection into a domain Data.TaggedError, or
+Schema.TaggedError when the error has an encoded contract. Preserve the underlying cause.
+
+**Message deviation:** The documented messages give the domain error choices but omit cause
+preservation. The shipped invalid-form message requires Diagnostic, leaking a Flow State-specific
+contract into a generic adapter rule.
 
 **Target**
 
@@ -926,6 +1468,16 @@ Prefer an Effect-native dependency. For unavoidable Promise interop, use Effect.
 Use Effect.tryPromise({ try, catch }) at the foreign adapter. Translate rejection into a domain error, using Data.TaggedError internally or Schema.TaggedError for an encoded error contract.
 
 ## no-unknown
+
+### Prescription
+
+Preserve named protocols and generic relationships inside the application. At configured admission
+boundaries, derive validation and the admitted type from Schema. Keep unknown only where the
+boundary genuinely receives unconstrained data or a documented erasure requires it.
+
+**Message deviation:** Both messages largely align. The general unknown message should make boundary
+decoding explicit; a named type or waiver alone cannot establish external input validity. Local
+predicates over already-established data remain distinct from admission.
 
 **Target**
 
@@ -952,6 +1504,17 @@ This configured admission function manually asserts a domain type from unknown i
 
 ## no-unmanaged-effect-scope
 
+### Prescription
+
+Prefer an existing scope or Effect.scoped when no separate scope handle is required. When creating a
+child scope explicitly, register Scope.close with Effect.acquireRelease in its owning lifetime.
+Acquisition syntax alone does not prove that the finalizer closes the correct scope with the
+required Exit.
+
+**Message deviation:** The documented message names scoped and Scope.close. The shipped message
+requires immediate acquireRelease ownership without either detail; its syntax check does not verify
+the release body.
+
 **Target**
 
 ```ts
@@ -968,6 +1531,14 @@ Own this Scope.make with Effect.acquireRelease and close it with Scope.close dur
 
 ## no-unsafe-dictionary-type
 
+### Prescription
+
+Give dictionary values a concrete named, generic, or Schema-derived contract. Preserve finite-key
+relationships where required. Admit external payloads before insertion, then let consumers rely on
+those established facts.
+
+**Message deviation:** None. The documented and shipped messages follow this prescription.
+
 **Target**
 
 ```ts
@@ -979,6 +1550,16 @@ type Values = Record<string, any>;
 This dictionary's {{value}} value type gives callers no concrete value contract. Use an owner/schema-derived value type; parse external payloads before insertion.
 
 ## no-unsafe-fiber-methods
+
+### Prescription
+
+Use Fiber.join or Fiber.await when the contract requires waiting, and Fiber.interrupt for
+cooperative cancellation. Keep necessary immediate nonblocking runtime inspection at its configured
+host owner. Waiting is not a behavior-preserving replacement for polling.
+
+**Message deviation:** The documented message names the APIs and preserves polling semantics. The
+shipped message only says safe Fiber API or host owner, leaving the actual operation and its
+semantic difference unspecified.
 
 **Target**
 
@@ -996,6 +1577,16 @@ Fiber.{{method}} is a runtime hook. Use Fiber.await or Fiber.join to wait, and F
 
 ## no-unwrapped-promise-in-effect-core
 
+### Prescription
+
+Keep domain execution Effect-native. At a foreign adapter, use object-form Effect.tryPromise for
+Promise APIs or Effect.callback for callback registration. Convert Effects to host Promises only at
+the configured host boundary.
+
+**Message deviation:** The documented message aligns. The shipped message recommends Effect.async,
+absent from installed Effect 4.0.5. Adapter recognition also uses the old async spelling; aligning
+the text later will require aligning that detector behavior.
+
 **Target**
 
 File: `/project/packages/flow-state/src/core/domain.ts`.
@@ -1010,6 +1601,14 @@ const value = Promise.resolve(1);
 Keep Promise conversion in the foreign adapter: use Effect.tryPromise({ try, catch }) for Promise APIs or Effect.callback for callback APIs. Return Effects through domain code, or move host conversion to its configured boundary.
 
 ## no-widen-then-assert
+
+### Prescription
+
+Carry the original inferred type or generic relationship from construction through consumption. Do
+not widen to a broad container and then assert the original facts back. Decode genuinely unknown
+boundary input once.
+
+**Message deviation:** None. The documented and shipped messages follow this prescription.
 
 **Target**
 
@@ -1027,6 +1626,17 @@ Binding "{{name}}" discards type evidence and later recreates it with an asserti
 Implemented extension: cover two-state unions in explicitly configured trusted-model files.
 See [the detector contract](proposals/proposed-rules.md#declared-tagged-models-own-trusted-closed-variants-accepted).
 
+### Prescription
+
+Use Data.TaggedEnum and Data.taggedEnum for trusted closed domain cases. Use Result for pure
+success/failure and Exit when a complete Effect outcome is required. Let Schema own admitted or
+encoded variants and derive matching from that same model; do not add a parallel Data enum.
+
+**Message deviation:** The documented Result message acknowledges wire contracts, but both
+tagged-union messages prescribe Data without the Schema-owned alternative. The shipped Result
+message also omits wire contracts. Trusted-model configuration and projection exceptions remain part
+of detector scope.
+
 **Target**
 
 ```ts
@@ -1040,6 +1650,15 @@ type Outcome<Value> = { _tag: "observation"; value: Value } | { _tag: "defect"; 
 `{{name}}` uses a handwritten closed tagged union. Define it with `Data.TaggedEnum` and construct variants with `Data.taggedEnum` to follow the project's model convention.
 
 ## prefer-inferred-return-types
+
+### Prescription
+
+Preserve precise inferred results, including Effect success, error, and requirement channels. Keep
+explicit return contracts when they protect a public boundary or resolve an inference limitation,
+with a meaningful RETURN_TYPE reason. Do not inline behavior or add casts merely to avoid the
+convention.
+
+**Message deviation:** None. The documented and shipped messages follow this prescription.
 
 **Target**
 
@@ -1057,6 +1676,15 @@ Prefer an inferred return type: repeated annotations add maintenance and can hid
 
 ## require-readable-spacing
 
+### Prescription
+
+Separate declarations and logical statement groups with readable whitespace. Keep related short
+bindings together and attach comments to their declarations. Treat this as formatting policy without
+adding conceptual layers or helper functions.
+
+**Message deviation:** None. Short expected/unexpected blank-line diagnostics are sufficient for
+this formatting prescription.
+
 **Target**
 
 ```ts
@@ -1073,6 +1701,16 @@ Expected blank line before this statement.
 
 ## require-safety-comment-for-type-assertion
 
+### Prescription
+
+Prefer constructions and generic relationships that preserve type evidence. When an assertion is
+unavoidable, state the specific established invariant in an adjacent SAFETY comment. A comment
+records the argument; it does not validate input or make an unsound assertion safe.
+
+**Message deviation:** Both messages request a checked invariant but omit the preference to
+eliminate the assertion and the limit of comment-based evidence. This rule verifies documentation
+presence, not the invariant itself.
+
 **Target**
 
 ```ts
@@ -1084,6 +1722,15 @@ const value = input as DomainValue;
 This type assertion has no `SAFETY:` justification. State the checked invariant immediately before the assertion or its containing statement.
 
 ## use-consistent-type-definitions
+
+### Prescription
+
+Use type aliases for simple object contracts under the default convention. Preserve interfaces where
+declaration merging, inheritance, or an existing external contract requires them. Apply configured
+preferences without implying that either syntax validates values.
+
+**Message deviation:** None for the simple declarations this rule targets. The broader prescription
+retains contract-driven exceptions rather than demanding mechanical conversion.
 
 **Target**
 
@@ -1101,6 +1748,13 @@ Prefer an `interface` for this simple object contract. Configure `preference: "t
 
 ## use-export-type
 
+### Prescription
+
+Mark type-only public exports with top-level export type. Keep value exports explicit so the emitted
+runtime surface reflects the public contract.
+
+**Message deviation:** None. The documented and shipped messages follow this prescription.
+
 **Target**
 
 ```ts
@@ -1113,6 +1767,13 @@ export { Value };
 This export carries only types. Use top-level `export type { ... }` to make the public boundary explicit.
 
 ## use-import-type
+
+### Prescription
+
+Mark type-only dependencies with top-level import type. Keep runtime dependencies visible and
+preserve any intentionally required module side effects separately.
+
+**Message deviation:** None. The documented and shipped messages follow this prescription.
 
 **Target**
 

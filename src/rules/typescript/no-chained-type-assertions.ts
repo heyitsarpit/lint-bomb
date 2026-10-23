@@ -62,7 +62,7 @@ export const noChainedTypeAssertionsRule = defineRule({
     },
     messages: {
       chained:
-        "This assertion chain discards type evidence. Keep the original precise type, or parse untrusted input at its boundary before narrowing it.",
+        "This assertion chain replaces type evidence with assertions. Preserve the inferred type or generic relationship; for external input, derive the admitted type from its Schema and decode once at admission.",
     },
   },
   createOnce(context) {

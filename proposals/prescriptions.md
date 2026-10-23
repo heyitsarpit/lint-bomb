@@ -1149,23 +1149,6 @@ owned accumulator if that is simpler.
 or identity may be observable. Don’t mutate caller-owned base to silence. Tests cover
 shadowing/reassignment/repeated construction.
 
-#### `no-array-filter-map`
-
-[Detector](../src/rules/typescript/no-array-filter-map.ts)
-[Fixtures](../src/rules/typescript/no-array-filter-map.test.ts)
-
-**Detect:** Reports adjacent array filter/map or map/filter when receiver is recognized as array
-literal/binding; tests include typed/readonly arrays, aliases, optional calls, brackets and slice.
-Unknown/custom/untracked receivers pass.
-
-**Prescribe:** When one pass is needed and semantics allow, use clear loop or one transform.
-Otherwise keep passes. Iterator helpers only where supported and
-callback/index/sparse-hole/array-argument semantics match.
-
-**Message / limit:** Existing message says preserve semantics, but iterator/flatMap/reducer
-alternatives are not equivalent universally. Sparse holes differ under iteration; callbacks can
-observe index and array. Treat as suggestion/performance prompt, not proof. No Effect.
-
 #### `no-array-from-then-map`
 
 [Detector](../src/rules/typescript/no-array-from-then-map.ts)

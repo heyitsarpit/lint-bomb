@@ -54,7 +54,7 @@ export const noConditionalEmptyObjectSpreadRule = defineRule({
 			description: "Disallow object spreads that hide conditional object shapes or optional omission.",
 		},
 		messages: {
-			avoid: "This conditional spread hides an object variant or optional omission. Build the complete object in explicit branches.",
+			avoid: "Build complete object alternatives in explicit branches. For domain data, use Data.TaggedEnum for trusted state variants, Schema-owned variants at admission, or Option for independent absence. Preserve wire omission when the protocol distinguishes it from a present field.",
     },
   },
   createOnce(context) {

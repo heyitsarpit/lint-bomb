@@ -24,7 +24,7 @@ export const noAnonymousDefaultExportRule = defineRule({
 		},
 		messages: {
 			anonymousDefault:
-				"Use a named export or a named default declaration so this module's public owner is discoverable.",
+				"Give this export a meaningful name. Use a named export or named default declaration so consumers can identify the operation or value.",
 		},
 	},
 	createOnce(context) {

@@ -68,7 +68,7 @@ export const noDirectProcessEnvRule = defineRule({
 		},
 		messages: {
 			processEnv:
-				"Read and validate process.env at a host boundary, then pass typed configuration inward.",
+				"Load validated configuration through Config and ConfigProvider at application composition or configured Service construction. Reuse Schema constraints with Config.schema, then pass typed settings inward or capture them in the owning Service Layer instead of reading process.env in domain code.",
 		},
 			schema: [
 			{

@@ -203,8 +203,8 @@ Pipeable.pipeArguments
 **Oxc / decision-model boundary:** Constant flatMap is one covered simplification pattern; a
 requirement for real semantics and appropriate plain/Effect composition remains a design decision.
 
-**Source conflict:** RECIPES:195 recommends native filter(...).map(...), while lint-bomb
-no-array-filter-map may reject it. Resolve allocation policy separately.
+**Allocation policy:** Native filter(...).map(...) chains are allowed. Optimize intermediate
+collections only when workload evidence and preserved semantics justify the change.
 
 **Skill evidence:** [F093:85–91](#f093); [F094:189–196](#f094); [F094:283–311](#f094); [F094:365–380](#f094).
 
@@ -4316,7 +4316,7 @@ emitted values, not necessarily work inside an upstream filter.
 **Effect prescription:** Iterable.take before materialization; use lazy Iterable operations until
 materialization is needed.
 
-**Existing coverage:** None. Custom: `no-array-from-then-map`, `no-array-filter-map`. Related
+**Existing coverage:** None. Custom: `no-array-from-then-map`. Related
 catalog: P01.
 
 **Oxc / decision-model boundary:** Pass/materialization style rules do not bound input or upstream
@@ -5498,11 +5498,11 @@ retention policies with known growth?
 **Effect prescription:** Use Chunk, HashMap, HashSet, Cache, or bounded queues only when their
 equality and eviction semantics match the contract.
 
-**Existing coverage:** Partial. Custom: `no-reduce-accumulator-copy`, `no-array-filter-map`. Native
+**Existing coverage:** Partial. Custom: `no-reduce-accumulator-copy`. Native
 candidates: `oxc/no-accumulating-spread`, `unicorn/prefer-set-has`. Related catalog: P14, P21, P28,
 P20, P24.
 
-**Oxc / decision-model boundary:** Existing recognizers cover selected growing copies/passes/local
+**Oxc / decision-model boundary:** Existing recognizers cover selected growing copies and local
 membership; traversal/eviction and general complexity remain semantic.
 
 **Skill evidence:** [F110:25–25](#f110); [F111:48–56](#f111).
@@ -5572,7 +5572,7 @@ account for invalidation, ordering, and semantic costs?
 **Effect prescription:** Use Cache, batching, or concurrent combinators only after defining
 identity, invalidation, ordering, and bounds.
 
-**Existing coverage:** Partial. Custom: `no-array-filter-map`, `no-reduce-accumulator-copy`. Native
+**Existing coverage:** Partial. Custom: `no-reduce-accumulator-copy`. Native
 candidates: `unicorn/prefer-set-has`. Related catalog: P28.
 
 **Oxc / decision-model boundary:** Local performance recognizers do not justify every optimization;
