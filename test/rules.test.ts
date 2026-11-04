@@ -1,4 +1,6 @@
 import "../src/shared/module-path.test.ts";
+import "../src/rules/typescript/no-allocation-in-loop.test.ts";
+import "../src/rules/typescript/no-throw-in-core.test.ts";
 import "../src/rules/effect/no-constant-effect-flatmap.test.ts";
 import "../src/rules/effect/no-context-tag.test.ts";
 import "../src/rules/effect/no-eager-stateful-effect-succeed.test.ts";
@@ -42,6 +44,7 @@ import "../src/rules/typescript/no-local-definite-assignment.test.ts";
 import "../src/rules/typescript/no-module-mocking.test.ts";
 import "../src/rules/typescript/no-nested-conditional-expression.test.ts";
 import "../src/rules/typescript/no-nullish-function-contracts.test.ts";
+import "../src/rules/typescript/no-empty-object-type.test.ts";
 import "../src/rules/typescript/no-object-freeze.test.ts";
 import "../src/rules/typescript/no-object-type.test.ts";
 import "../src/rules/typescript/no-optional-domain-properties.test.ts";

@@ -24,6 +24,9 @@ export default defineConfig({
     ],
     rules: {
       ...allRules,
+      // Opt-in per project, scoped to its pure core or hot paths with `sourceRoots`.
+      "lint-bomb/no-allocation-in-loop": "off",
+      "lint-bomb/no-throw-in-core": "off",
       "lint-bomb/no-eager-stateful-effect-succeed": "warn",
       "lint-bomb/no-stateful-effect-construction": "warn",
       complexity: ["error", { max: 6 }],
@@ -33,7 +36,8 @@ export default defineConfig({
       ],
       "no-else-return": "error",
       "no-unneeded-ternary": "error",
-      "typescript/no-empty-object-type": "error",
+      // lint-bomb/no-empty-object-type replaces it: `{}` stays allowed as an empty TaggedEnum variant.
+      "typescript/no-empty-object-type": "off",
       "typescript/no-extraneous-class": "error",
       "typescript/no-misused-promises": "error",
       "typescript/no-namespace": "error",

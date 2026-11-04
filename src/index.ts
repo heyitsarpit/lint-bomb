@@ -1,6 +1,8 @@
 import { eslintCompatPlugin } from "@oxlint/plugins";
 
+import { noAllocationInLoopRule } from "./rules/typescript/no-allocation-in-loop.ts";
 import { noAnonymousDefaultExportRule } from "./rules/typescript/no-anonymous-default-export.ts";
+import { noThrowInCoreRule } from "./rules/typescript/no-throw-in-core.ts";
 import { noArrayFromThenMapRule } from "./rules/typescript/no-array-from-then-map.ts";
 import { noBivariantCallbackRule } from "./rules/typescript/no-bivariant-callback.ts";
 import { noChainedTypeAssertionsRule } from "./rules/typescript/no-chained-type-assertions.ts";
@@ -22,6 +24,7 @@ import { noLocalDefiniteAssignmentRule } from "./rules/typescript/no-local-defin
 import { noModuleMockingRule } from "./rules/typescript/no-module-mocking.ts";
 import { noNestedConditionalExpressionRule } from "./rules/typescript/no-nested-conditional-expression.ts";
 import { noNullishFunctionContractsRule } from "./rules/typescript/no-nullish-function-contracts.ts";
+import { noEmptyObjectTypeRule } from "./rules/typescript/no-empty-object-type.ts";
 import { noObjectFreezeRule } from "./rules/typescript/no-object-freeze.ts";
 import { noObjectTypeRule } from "./rules/typescript/no-object-type.ts";
 import { noOptionalDomainPropertiesRule } from "./rules/typescript/no-optional-domain-properties.ts";
@@ -75,7 +78,9 @@ import { noUnwrappedPromiseInEffectCoreRule } from "./rules/effect/no-unwrapped-
 const lintBombPlugin = eslintCompatPlugin({
 	meta: { name: "lint-bomb" },
 	rules: {
+		"no-allocation-in-loop": noAllocationInLoopRule,
 		"no-array-from-then-map": noArrayFromThenMapRule,
+		"no-throw-in-core": noThrowInCoreRule,
 		"no-chained-type-assertions": noChainedTypeAssertionsRule,
 		"no-conditional-empty-object-spread": noConditionalEmptyObjectSpreadRule,
 		"no-conditional-array-spread": noConditionalArraySpreadRule,
@@ -108,6 +113,7 @@ const lintBombPlugin = eslintCompatPlugin({
 		"no-numeric-duration": noNumericDurationRule,
 		"no-nested-conditional-expression": noNestedConditionalExpressionRule,
 		"no-nullish-function-contracts": noNullishFunctionContractsRule,
+		"no-empty-object-type": noEmptyObjectTypeRule,
 		"no-object-freeze": noObjectFreezeRule,
 		"no-anonymous-default-export": noAnonymousDefaultExportRule,
 		"no-direct-process-env": noDirectProcessEnvRule,
