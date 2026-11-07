@@ -88,7 +88,8 @@ Each row states one independently challengeable property; implementation choices
 | B-I7 | A committed price never exceeds its admitted budget.                                            | B-R2    | B01, B10, B11 |
 | B-I8 | Retained receipt facts remain the original committed facts despite writes to returned receipts. | B-R9    | B12           |
 
-B-I2/I4/I5 concern committed facts, not merely counters. B12 exercises caller mutation. B13 enters
+B-I2/I4/I5 concern committed facts, not merely counters. B-I2 holds by construction: availability
+is derived from committed receipts, not stored beside them. B12 exercises caller mutation. B13 enters
 through the public Service directly; no public quote-taking reservation port remains.
 
 ### Routing value relationships
