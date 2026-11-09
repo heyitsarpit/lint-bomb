@@ -1,84 +1,92 @@
 # lint-bomb
 
-70 opinionated Oxlint rules enforcing a specific Effect-first TypeScript writing style.
-Vendor the source so your project can edit the rules, messages, and configuration.
-The rules are one policy; TypeScript and Effect prescriptions belong together.
+73 opinionated Oxlint rules for an Effect-first TypeScript writing style.
 
-Read [RULES.md](RULES.md) for rule targets, prescriptions, messages, and options.
-See [style.ts](examples/style.ts) and the [examples](examples/).
+The rules are one policy: TypeScript and Effect prescriptions belong together. You vendor the source into your
+project, so you can edit the rules, messages and configuration.
+
+| Read | For |
+|---|---|
+| [RULES.md](RULES.md) | Rule targets, prescriptions, messages and options |
+| [STYLE.md](STYLE.md) | The style the rules enforce |
+| [examples/style.ts](examples/style.ts), [examples/](examples/) | Companion code that passes every rule |
 
 ## Install into a project
 
-Give these instructions to your coding agent. Use Node.js 22.18 or newer.
-Keep existing lint rules and configuration when adding the plugin.
+Give these instructions to your coding agent. Use Node.js 22.18 or newer. Keep existing lint rules and configuration
+when adding the plugin.
 
-1. Download an exact repository revision. Preserve local changes and record the source commit.
-   Keep the vendored copy in `tools/lint-bomb/`.
-2. Copy `src/`, `test/rules.test.ts`, `LICENSE`, `RULES.md`, `STYLE.md`, and `examples/`
-   into `tools/lint-bomb/`. Preserve relative paths and nested license notices.
-3. Install pinned tools with the project's package manager. The tested lint/build versions are:
+### 1. Vendor the source
 
-   ```sh
-   npm install --save-dev --save-exact \
-     oxlint@1.81.0 @oxlint/plugins@1.81.0 esbuild@0.28.1
-   ```
+Download an exact repository revision. Preserve local changes and record the source commit. Copy these into
+`tools/lint-bomb/`, keeping relative paths and nested license notices:
 
-   For TypeScript 7, install a compatible, pinned `@effect/tsgo` and complete its
-   [official setup](https://github.com/Effect-TS/tsgo#installation).
-   Run its compiler diagnostics in CI alongside lint checks.
-   Use the application’s pinned Effect version when running the examples.
+- `src/`
+- `test/rules.test.ts`
+- `LICENSE`
+- `RULES.md`
+- `STYLE.md`
+- `examples/`
 
-4. Build the editable source:
+### 2. Install the pinned tools
 
-   ```sh
-   npx --no-install esbuild tools/lint-bomb/src/index.ts \
-     --bundle --platform=node --format=esm --target=node22 \
-     --packages=external --legal-comments=inline \
-     --outfile=tools/lint-bomb/dist/index.mjs
-   ```
+These are the tested lint and build versions:
 
-5. Merge the plugin into the existing Oxlint or Vite+ configuration:
+```sh
+npm install --save-dev --save-exact \
+  oxlint@1.81.0 @oxlint/plugins@1.81.0 esbuild@0.28.1
+```
 
-   ```json
-   {
-     "ignorePatterns": ["tools/lint-bomb/**"],
-     "jsPlugins": [{ "name": "lint-bomb", "specifier": "./tools/lint-bomb/dist/index.mjs" }],
-     "rules": {
-       "lint-bomb/no-explicit-any": "error"
-     }
-   }
-   ```
+For TypeScript 7, install a compatible, pinned `@effect/tsgo` and complete its
+[official setup](https://github.com/Effect-TS/tsgo#installation). Run its compiler diagnostics in CI alongside lint
+checks. Use the application's pinned Effect version when running the examples.
 
-   This configuration enables one rule. Select the remaining rules from [RULES.md](RULES.md).
-   Use each rule’s documented severity and options.
-   Set project-specific paths, public entrypoints, and module boundaries before enabling those rules.
+### 3. Build the plugin
 
-   For Vite+, place these settings under `lint`.
-   Also add `tools/lint-bomb/**` to `fmt.ignorePatterns`.
-   Keep the plugin path relative to your configuration file.
+```sh
+npx --no-install esbuild tools/lint-bomb/src/index.ts \
+  --bundle --platform=node --format=esm --target=node22 \
+  --packages=external --legal-comments=inline \
+  --outfile=tools/lint-bomb/dist/index.mjs
+```
 
-   Run the copied rule tests:
+Add this build before lint in CI, and after dependency installation.
 
-   ```sh
-   node --experimental-strip-types tools/lint-bomb/test/rules.test.ts
-   ```
+### 4. Configure Oxlint
 
-   Run the project’s lint, typecheck, and test commands.
-   Add the plugin build before lint in CI and after dependency installation.
+Merge the plugin into the existing Oxlint or Vite+ configuration:
+
+```json
+{
+  "ignorePatterns": ["tools/lint-bomb/**"],
+  "jsPlugins": [{ "name": "lint-bomb", "specifier": "./tools/lint-bomb/dist/index.mjs" }],
+  "rules": {
+    "lint-bomb/no-explicit-any": "error"
+  }
+}
+```
+
+This enables one rule. Select the remaining rules from [RULES.md](RULES.md), using each rule's documented severity
+and options. Set project-specific paths, public entrypoints and module boundaries before enabling those rules.
+
+For Vite+, place these settings under `lint`, add `tools/lint-bomb/**` to `fmt.ignorePatterns`, and keep the plugin
+path relative to your configuration file.
+
+### 5. Verify
+
+```sh
+node --experimental-strip-types tools/lint-bomb/test/rules.test.ts
+```
+
+Then run the project's lint, typecheck and test commands.
 
 ## Edit and update
 
-Edit rules in `tools/lint-bomb/src/` and their colocated tests.
-Run the copied rule tests and rebuild the plugin after each change.
+Edit rules in `tools/lint-bomb/src/` and their colocated tests. Run the copied rule tests and rebuild the plugin after
+each change.
 
-Keep local changes in version control.
-For an upstream update, compare against the recorded revision and merge the required changes.
-Preserve local rule settings, messages, and project boundaries.
-
-## Rule reference
-
-[RULES.md](RULES.md) lists failing code, corrected code, diagnostic messages, and configuration.
-Use [style.ts](examples/style.ts) and the [examples folder](examples/) as companion code.
+Keep local changes in version control. For an upstream update, compare against the recorded revision and merge the
+required changes. Preserve local rule settings, messages and project boundaries.
 
 ## Develop
 
@@ -86,9 +94,13 @@ Requires Node.js 22.18+ and nub 0.7.5.
 
 ```sh
 nub install --frozen-lockfile
-nub run check
+nub run check     # typecheck, rule tests, consumer tests, demo checks
 nub run build
 ```
-# lint-bomb
-# lint-bomb
-# lint-bomb
+
+`nub run demo` and `nub run demo:policy` run the [booking](examples/booking.ts) and [routing](examples/routing.ts)
+examples.
+
+## License
+
+MIT; see [LICENSE](LICENSE). Vendored eslint-stylistic code is noted in `src/vendor/eslint-stylistic/UPSTREAM.md`.

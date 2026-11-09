@@ -74,7 +74,7 @@ export default defineConfig({
         },
       ],
     },
-    ignorePatterns: ["dist/**", "src/**", "personal/**", "benchmarks/**", "test/**"],
+    ignorePatterns: ["dist/**", "src/**", "test/**"],
   },
   test: {
     include: ["examples/**/*.test.ts"],

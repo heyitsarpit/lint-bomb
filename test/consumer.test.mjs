@@ -59,8 +59,6 @@ try {
     pathToFileURL(join(installedPackage, "dist/index.js")).href
   );
   assert.equal(Object.keys(installedPlugin.rules).length, 73);
-  assert.equal("no-parallel-diagnostic-errors" in installedPlugin.rules, false);
-  assert.equal(existsSync(join(installedPackage, "personal")), false);
   const sections = new Map(
     [...rulesReference.matchAll(/^## ([^\n]+)\n([\s\S]*?)(?=^## |$(?![\s\S]))/gm)].map((match) => [
       match[1],
