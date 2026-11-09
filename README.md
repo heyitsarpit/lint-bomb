@@ -94,7 +94,7 @@ Requires Node.js 22.18+ and nub 0.7.5.
 
 ```sh
 nub install --frozen-lockfile
-nub run check     # typecheck, rule tests, personal and consumer tests, demo checks
+nub run check     # typecheck, rule tests, consumer tests, demo checks
 nub run build
 ```
 
