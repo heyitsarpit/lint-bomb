@@ -80,6 +80,24 @@ node --experimental-strip-types tools/lint-bomb/test/rules.test.ts
 
 Then run the project's lint, typecheck and test commands.
 
+### 6. Tell your agents
+
+Add this to the project's agent instructions (`AGENTS.md`, or `CLAUDE.md` in Claude Code). An agent installing
+lint-bomb does this step itself:
+
+```markdown
+## Code style
+
+- Write in lint-bomb's style before linting: read `tools/lint-bomb/STYLE.md`, its code companion
+  `tools/lint-bomb/examples/style.ts`, and the composed examples in `tools/lint-bomb/examples/`.
+  If the project keeps a notes file beside them (such as `tools/lint-bomb/<PROJECT>.md`), it says
+  which rules apply here and why.
+- Before finishing: run the lint fixes, then the lint check, with zero errors and zero warnings. Fix
+  the code; suppress a rule only with a reason on the line, and never to make a check pass.
+- When reviewing, check the change against STYLE.md and the examples, not just the linter: the
+  linter catches the rules it can, STYLE.md covers the rest.
+```
+
 ## Edit and update
 
 Edit rules in `tools/lint-bomb/src/` and their colocated tests. Run the copied rule tests and rebuild the plugin after
