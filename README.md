@@ -89,3 +89,4 @@ nub install --frozen-lockfile
 nub run check
 nub run build
 ```
+# lint-bomb
