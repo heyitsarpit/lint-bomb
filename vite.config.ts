@@ -24,9 +24,16 @@ export default defineConfig({
     ],
     rules: {
       ...allRules,
-      // Opt-in per project, scoped to its pure core or hot paths with `sourceRoots`.
+      // Opt-in per project, scoped to its pure core or hot paths with `sourceRoots` / `exceptPaths`.
       "lint-bomb/no-allocation-in-loop": "off",
+      "lint-bomb/no-clock": "off",
+      "lint-bomb/no-discarded-effect-error": "off",
+      "lint-bomb/no-entropy": "off",
+      "lint-bomb/no-hand-tagged-literal": "off",
+      "lint-bomb/no-json-stringify": "off",
+      "lint-bomb/no-tag-literal-comparison": "off",
       "lint-bomb/no-throw-in-core": "off",
+      "lint-bomb/no-timers": "off",
       "lint-bomb/no-eager-stateful-effect-succeed": "warn",
       "lint-bomb/no-stateful-effect-construction": "warn",
       complexity: ["error", { max: 6 }],

@@ -1,6 +1,6 @@
 # lint-bomb
 
-73 opinionated Oxlint rules for an Effect-first TypeScript writing style.
+86 opinionated Oxlint rules for an Effect-first TypeScript writing style.
 
 The rules are one policy: TypeScript and Effect prescriptions belong together. You vendor the source into your
 project, so you can edit the rules, messages and configuration.

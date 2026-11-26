@@ -58,7 +58,7 @@ try {
   const { default: installedPlugin } = await import(
     pathToFileURL(join(installedPackage, "dist/index.js")).href
   );
-  assert.equal(Object.keys(installedPlugin.rules).length, 73);
+  assert.equal(Object.keys(installedPlugin.rules).length, 86);
   const sections = new Map(
     [...rulesReference.matchAll(/^## ([^\n]+)\n([\s\S]*?)(?=^## |$(?![\s\S]))/gm)].map((match) => [
       match[1],

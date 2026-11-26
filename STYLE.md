@@ -38,6 +38,8 @@ expectations against both, using actual files for the filesystem implementation.
 
 Use `Data.TaggedEnum` for alternatives created inside trusted code.
 Its constructors do not validate inputs.
+Build variants with those constructors, never an object literal with a string `_tag`
+([no-hand-tagged-literal](RULES.md#no-hand-tagged-literal)).
 Use `Schema.TaggedUnion` when those alternatives need a runtime admission or serialization contract.
 Once Schema owns the variants, use its constructors and matching helpers; avoid a parallel Data
 model.
@@ -77,6 +79,8 @@ BookingRequest and BookingOutcome describe different facts; they do not duplicat
 
 Put required case-specific fields in their variant, not independent flags and optional fields.
 Require every case in total handlers. Adding a variant must force an explicit decision.
+`$is` and `isAnyOf` answer one yes/no question; routing four or more variants of a union uses
+`$match` with every case named and no catch-all.
 Represent partial matches explicitly.
 
 ### Store facts, derive views
@@ -90,6 +94,8 @@ See [booking.ts](examples/booking.ts).
 Name every state machine: one closed variant of phases, each holding only its own facts.
 Never rebuild a phase from flags, optional fields, or comparisons.
 Change phase only in one pure transition, exhaustive over phase and event; refuse unaccepted, late or repeated events explicitly.
+A fact of one phase lives in that variant, never in a side map keyed by id: a model whose `Held` phase
+carries its `at` (`Held { at }`) needs no `heldAt` map and no `?? Infinity` fallback.
 See [lifecycle.ts](examples/lifecycle.ts).
 
 Use `Schema` for external or serialized contracts; derive the admitted type and decode once.
@@ -109,6 +115,9 @@ Use `Schema.OptionFromOptionalNullOr` when missing, null, and undefined share on
 For schema-owned variants, use `Schema.TaggedUnion` or `Schema.toTaggedUnion`.
 Derive exhaustive `.match` and typed `.isAnyOf` selection from that union.
 These operations consume admitted values; they do not validate unknown payloads.
+Construct with `Union.cases.Name.make(...)` and test with `.isAnyOf` or `.match`, not a `_tag` comparison
+([no-hand-tagged-literal](RULES.md#no-hand-tagged-literal),
+[no-tag-literal-comparison](RULES.md#no-tag-literal-comparison)).
 
 Express field constraints with `.check` and refinements; use `Schema.makeFilter` for relationships.
 Attach relational failures to the responsible fields.
@@ -172,6 +181,8 @@ Reserve `Function.dual` for APIs that deliberately support data-first and data-l
 Compose functions through meaningful protocol values. Reuse unchanged protocols.
 Return complete values; keep ordering, branching, and retry policy at the composition site.
 Extract boundaries for real knowledge, ownership, or reuse; remove pass-through wrappers.
+Share the pattern, not the state, between independent checks: each keeps its own model, so one mistake
+cannot make them fail together.
 
 Preserve inference, generic relationships, and `Effect<A, E, R>`.
 Declare service contracts explicitly. Narrow with schemas or named predicates, not runtime `typeof`.
