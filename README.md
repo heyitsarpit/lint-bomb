@@ -5,6 +5,11 @@
 The rules are one policy: TypeScript and Effect prescriptions belong together. You vendor the source into your
 project, so you can edit the rules, messages and configuration.
 
+lint-bomb is specific to Effect TypeScript projects, and it stands alone. It is an optional companion to
+[skill-suites](https://github.com/heyitsarpit/skill-suites) and
+[project-wiki](https://github.com/heyitsarpit/project-wiki): neither needs it, and it needs neither.
+To set up all three, see [mesa-harness](https://github.com/heyitsarpit/mesa-harness).
+
 | Read | For |
 |---|---|
 | [RULES.md](RULES.md) | Rule targets, prescriptions, messages and options |
@@ -18,8 +23,9 @@ when adding the plugin.
 
 ### 1. Vendor the source
 
-Download an exact repository revision. Preserve local changes and record the source commit. Copy these into
-`tools/lint-bomb/`, keeping relative paths and nested license notices:
+Download an exact revision of [heyitsarpit/lint-bomb](https://github.com/heyitsarpit/lint-bomb). Preserve local
+changes and record the source commit. Copy these into `tools/lint-bomb/`, keeping relative paths and nested license
+notices:
 
 - `src/`
 - `test/rules.test.ts`
